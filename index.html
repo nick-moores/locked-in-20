@@ -62,8 +62,11 @@ textarea{width:100%;min-height:72px;font:16px/1.4 inherit;font-family:inherit;pa
 .pill.t{background:var(--red);color:var(--chalk)}
 .set{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
 .set label{display:flex;gap:10px;align-items:center}
-input[type=number],input[type=date]{font:16px inherit;font-family:inherit;min-height:44px;padding:6px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=number],input[type=date],input[type=password]{font:16px inherit;font-family:inherit;min-height:44px;padding:6px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
 input[type=number]{width:72px}
+input[type=password]{width:min(100%,320px)}
+.sync{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.sync form,.sync .set{margin-top:10px}
 .btn{min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font-weight:700;cursor:pointer}
 .note{color:var(--mute);font-size:14px}
 .scroll{overflow-x:auto}
@@ -115,7 +118,7 @@ input[type=number]{width:72px}
       <label>Days on target to lock a week <input type="number" id="need" min="1" max="7"></label>
       <label>First week <input type="date" id="start"></label>
     </div>
-    <p class="note">A token needs a Token week, all 4 sessions, all 3 runs, and at least that many days at 1,800 calories. Your data stays in this browser on this device.</p>
+    <p class="note">A token needs a Token week, all 4 sessions, all 3 runs, and at least that many days at 1,800 calories. Your data is always saved in this browser. Connect below to sync it between devices.</p>
     <div class="set">
       <button class="btn" id="copy">Copy backup</button>
       <button class="btn" id="showRestore">Restore from backup</button>
@@ -123,14 +126,43 @@ input[type=number]{width:72px}
     </div>
     <div id="restoreBox" hidden style="margin-top:12px">
       <textarea id="restoreTxt" placeholder="Paste a backup here"></textarea>
+      <div class="set" style="margin-top:8px">
+        <label class="note">or load a file <input type="file" id="restoreFile" accept=".json,.txt,application/json,text/plain"></label>
+      </div>
       <div class="set" style="margin-top:8px"><button class="btn" id="doRestore">Replace my data with this backup</button></div>
+      <p class="note">If this device is connected, this also replaces the synced copy.</p>
+    </div>
+
+    <div class="sync">
+      <h3 style="margin-top:0">Sync across devices</h3>
+      <p class="note" id="syncMsg" role="status">Loading sync…</p>
+      <form id="passForm" hidden>
+        <div class="set">
+          <input type="password" id="pass" autocomplete="current-password" required placeholder="Sync passphrase" aria-label="Sync passphrase">
+          <button class="btn">Connect</button>
+        </div>
+      </form>
+      <div id="conflictBox" hidden>
+        <p class="note">The synced copy already has data, and so does this device. Which should win?</p>
+        <div class="set">
+          <button class="btn" id="useServer">Use the synced data</button>
+          <button class="btn" id="useDevice">Replace the synced data with this device</button>
+        </div>
+      </div>
+      <div class="set" id="connectedBox" hidden>
+        <button class="btn" id="syncNow">Sync now</button>
+        <button class="btn" id="disconnect">Disconnect this device</button>
+      </div>
     </div>
   </section>
 </div></main>
 
 <script>
+/* Owns: the token rules, the data in S, saving to localStorage, and drawing the page.
+   Talks to: sync.js (loaded at the bottom) only through the `app` object. This file never calls the server.
+   Every edit goes: change S -> changed(key) -> save() + mark pending -> render(). */
 {
-const KEY='locked-in-20-v1', GOAL=20;
+const KEY='locked-in-20-v1', PENDING='locked-in-20-pending', GOAL=20;
 const LIFTS=['Upper','Lower','Full body','Cross-train'], DAYN=['M','T','W','T','F','S','S'];
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -145,6 +177,17 @@ function fresh(){const w={};let d=parse('2026-11-30');while(d<parse('2027-01-04'
 function load(){try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&p.weeks)return p}}catch(e){}return fresh()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 S=load();
+
+// Pending = keys changed on this device but not yet confirmed by the server: week keys, 'settings',
+// or '*' (replace the whole account with this device). Kept here, not in sync.js, so edits made
+// while sync can't load (offline) are still remembered.
+function getPending(){try{return JSON.parse(localStorage.getItem(PENDING))||[]}catch(e){return[]}}
+function setPending(p){try{localStorage.setItem(PENDING,JSON.stringify([...new Set(p)]))}catch(e){}}
+// Call after every edit. k = a week key ('2026-11-30') or 'settings'. u = when it was last edited (ms).
+function changed(k){if(k==='settings')S.u=Date.now();else wk(k).u=Date.now();save();setPending([...getPending(),k]);app.onChange()}
+// True if this device holds anything beyond the starting defaults.
+function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start)return true;
+  return Object.entries(S.weeks).some(([k,w])=>w.note||w.s.some(Boolean)||w.d.some(Boolean)||(w.plan||null)!==((f.weeks[k]||{}).plan||null))}
 
 const wk=k=>S.weeks[k]||(S.weeks[k]={plan:null,s:Array(7).fill(false),d:Array(7).fill(false),note:''});
 const sess=w=>w.s.filter(Boolean).length, days=w=>w.d.filter(Boolean).length;
@@ -192,24 +235,42 @@ function render(){
   document.getElementById('start').value=S.start;
 }
 
-function setPlan(p){const w=wk(cur);w.plan=w.plan===p?null:p;save();render()}
+function setPlan(p){const w=wk(cur);w.plan=w.plan===p?null:p;changed(cur);render()}
 document.getElementById('pToken').addEventListener('click',()=>setPlan('token'));
 document.getElementById('pDrop').addEventListener('click',()=>setPlan('drop'));
 document.querySelector('main').addEventListener('click',e=>{
-  const b=e.target.closest('.chip');if(b){const w=wk(cur),i=+b.dataset.i;const arr=b.dataset.g==='s'?w.s:w.d;arr[i]=!arr[i];save();render();return}
+  const b=e.target.closest('.chip');if(b){const w=wk(cur),i=+b.dataset.i;const arr=b.dataset.g==='s'?w.s:w.d;arr[i]=!arr[i];changed(cur);render();return}
   const r=e.target.closest('tr[data-k]');if(r){cur=r.dataset.k;render();window.scrollTo({top:0,behavior:'smooth'})}
 });
 document.getElementById('prev').addEventListener('click',()=>{cur=iso(addD(parse(cur),-7));render()});
 document.getElementById('next').addEventListener('click',()=>{cur=iso(addD(parse(cur),7));render()});
-document.getElementById('note').addEventListener('input',e=>{wk(cur).note=e.target.value;save()});
+document.getElementById('note').addEventListener('input',e=>{wk(cur).note=e.target.value;changed(cur)});
 document.getElementById('note').addEventListener('blur',render);
-document.getElementById('need').addEventListener('change',e=>{const v=Math.min(7,Math.max(1,parseInt(e.target.value,10)||6));S.need=v;save();render()});
-document.getElementById('start').addEventListener('change',e=>{if(e.target.value){S.start=iso(monday(parse(e.target.value)));if(parse(cur)<parse(S.start))cur=S.start;save();render()}});
+document.getElementById('need').addEventListener('change',e=>{const v=Math.min(7,Math.max(1,parseInt(e.target.value,10)||6));S.need=v;changed('settings');render()});
+document.getElementById('start').addEventListener('change',e=>{if(e.target.value){S.start=iso(monday(parse(e.target.value)));if(parse(cur)<parse(S.start))cur=S.start;changed('settings');render()}});
 const msg=t=>{const m=document.getElementById('msg');m.textContent=t;setTimeout(()=>{if(m.textContent===t)m.textContent=''},4000)};
 document.getElementById('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(S));msg('Backup copied. Paste it somewhere safe.')}catch(e){msg('Copy was blocked here. Try on your own site.')}});
 document.getElementById('showRestore').addEventListener('click',()=>{const b=document.getElementById('restoreBox');b.hidden=!b.hidden});
-document.getElementById('doRestore').addEventListener('click',()=>{try{const p=JSON.parse(document.getElementById('restoreTxt').value);if(!p||typeof p.weeks!=='object')throw 0;S={need:+p.need||6,start:p.start||'2026-11-30',weeks:p.weeks};save();document.getElementById('restoreBox').hidden=true;render();msg('Backup restored.')}catch(e){msg('That doesn’t look like a backup from this tracker.')}});
+document.getElementById('restoreFile').addEventListener('change',async e=>{const f=e.target.files[0];if(f)document.getElementById('restoreTxt').value=await f.text()});
+document.getElementById('doRestore').addEventListener('click',()=>{try{const p=JSON.parse(document.getElementById('restoreTxt').value);if(!p||typeof p.weeks!=='object')throw 0;
+  // Normalize every week so a hand-edited or older backup can't break render(), and stamp it as the newest edit.
+  const now=Date.now(),weeks={};
+  for(const [k,w] of Object.entries(p.weeks)){if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||!w)continue;
+    weeks[k]={plan:w.plan==='token'||w.plan==='drop'?w.plan:null,s:Array.from({length:7},(_,i)=>!!(w.s||[])[i]),d:Array.from({length:7},(_,i)=>!!(w.d||[])[i]),note:String(w.note||''),u:now}}
+  S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,u:now};
+  save();setPending(['*']);app.onChange();document.getElementById('restoreBox').hidden=true;render();msg('Backup restored.')}catch(e){msg('That doesn’t look like a backup from this tracker.')}});
+
+// The only door between this file and sync.js. sync.js replaces onChange with its own scheduler.
+const app={
+  getState:()=>S,
+  replaceState(next){S=next;save();render()},
+  fresh, save, render, hasUserData, getPending, setPending,
+  onChange(){}
+};
 render();
+// Sync is optional: if sync.js can't load (offline, file://), the tracker still works.
+import('./sync.js').then(m=>m.start(app)).catch(err=>{console.warn('Sync unavailable:',err);
+  document.getElementById('syncMsg').textContent='Sync couldn’t load right now (offline?). Your data is still saved on this device.'});
 }
 </script>
 </body>

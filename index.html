@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>20 Locked-In Weeks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a coach's clipboard, direct and encouraging, no fluff
+   IDEA: a running-track punch card, 20 tokens you earn one clean week at a time
+   PICTURE: the token wallet, 20 coins on a track-red field, earned ones struck in chalk
+   COLOUR and TYPE: track red field, chalk white, charcoal ink, lane-line white accents; Archivo wide 800 + Archivo
+   LAYOUT: red header band with the wallet, then this week's card, then the full week log and settings */
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f3ee,#151312);--card:light-dark(#fff,#211d1b);--ink:light-dark(#1d1a18,#f3eee8);
+--mute:light-dark(#6d655f,#a99f97);--line:light-dark(#e4ddd5,#38302c);
+--red:#c8402a;--redk:#9e2f1d;--chalk:#fbf7f1;--ok:light-dark(#1f7a4d,#5fcf93);--okbg:light-dark(#e3f4ea,#173326)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:980px;margin:0 auto}
+header{background:var(--red);color:var(--chalk);background-image:repeating-linear-gradient(180deg,transparent 0 46px,rgba(255,255,255,.13) 46px 48px)}
+h1{font-stretch:112%;font-weight:800;font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0 0 6px;text-wrap:balance}
+.big{font-stretch:112%;font-weight:800;font-size:clamp(56px,11vw,96px);line-height:1}
+.sub{font-size:17px;opacity:.92}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:28px;align-items:center}
+.wallet{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.tok{aspect-ratio:1;border-radius:50%;border:2px dashed rgba(255,255,255,.55);display:grid;place-items:center;font-weight:800;font-stretch:112%;font-size:clamp(14px,2.4vw,20px);color:rgba(255,255,255,.6)}
+.tok.on{border:0;background:radial-gradient(circle at 35% 30%,#fff 0,#f3ede4 45%,#d9cfc2 100%);color:var(--redk);box-shadow:0 3px 0 var(--redk),inset 0 0 0 5px rgba(158,47,29,.18)}
+@media(prefers-reduced-motion:no-preference){.tok.new{animation:pop .5s ease-out}@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.12)}100%{transform:scale(1)}}}
+main .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,3vw,28px);margin-bottom:22px}
+h2{font-stretch:112%;font-weight:800;font-size:26px;line-height:1.1;margin:0}
+h3{font-size:15px;font-weight:700;margin:18px 0 8px;color:var(--mute)}
+.nav{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.nav h2{text-align:center;flex:1}
+.iconb{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:20px;cursor:pointer}
+button{font:inherit}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.seg button,.chip{min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:transparent;color:var(--ink);font-weight:700;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.chips.runs{grid-template-columns:repeat(3,minmax(0,1fr))}
+.chips.days{grid-template-columns:repeat(7,minmax(0,1fr))}
+.chip{font-size:15px;padding:6px 4px;line-height:1.2}
+.chip[aria-pressed=true]{background:var(--red);border-color:var(--red);color:var(--chalk)}
+.chip small{display:block;font-weight:400;font-size:13px;opacity:.85}
+.status{margin-top:20px;border-radius:14px;padding:14px 16px;font-weight:700;background:var(--bg)}
+.status.ok{background:var(--okbg);color:var(--ok)}
+.status span{font-weight:400;display:block;font-size:15px;color:var(--mute)}
+.status.ok span{color:inherit;opacity:.85}
+textarea{width:100%;min-height:72px;font:16px/1.4 inherit;font-family:inherit;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
+.log{width:100%;border-collapse:collapse;font-size:15px}
+.log th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+.log td{padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.log td.n{text-align:right;font-variant-numeric:tabular-nums}
+.log tr{cursor:pointer}.log tr.cur td{background:var(--bg)}.log tr.lk td{color:var(--ok);font-weight:700}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700;background:var(--bg);color:var(--mute)}
+.pill.t{background:var(--red);color:var(--chalk)}
+.set{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.set label{display:flex;gap:10px;align-items:center}
+input[type=number],input[type=date]{font:16px inherit;font-family:inherit;min-height:44px;padding:6px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=number]{width:72px}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font-weight:700;cursor:pointer}
+.note{color:var(--mute);font-size:14px}
+.scroll{overflow-x:auto}
+@media(max-width:600px){.hero{grid-template-columns:1fr}.wallet{gap:7px}.chips{grid-template-columns:repeat(2,minmax(0,1fr))}.chip{font-size:14px}.chips.days .chip{font-size:13px;padding:4px 0}.log{font-size:14px}.log .hide{display:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap hero">
+  <div>
+    <h1>20 Locked-In Weeks</h1>
+    <div class="big" id="count">0<span style="font-size:.45em;opacity:.8"> / 20</span></div>
+    <div class="sub" id="sub">tokens earned</div>
+  </div>
+  <div class="wallet" id="wallet" aria-label="Token wallet"></div>
+</div></header>
+
+<main class="band"><div class="wrap">
+  <section class="card" aria-labelledby="wk">
+    <div class="nav">
+      <button class="iconb" id="prev" aria-label="Previous week">‹</button>
+      <h2 id="wk">Week</h2>
+      <button class="iconb" id="next" aria-label="Next week">›</button>
+    </div>
+    <div class="note" id="wkSub" style="text-align:center;margin-top:4px"></div>
+    <div class="seg" role="group" aria-label="Plan for this week">
+      <button id="pToken" aria-pressed="false">Token week</button>
+      <button id="pDrop" aria-pressed="false">Drop cloth</button>
+    </div>
+    <h3>Lifting and cross-training</h3>
+    <div class="chips" id="lifts"></div>
+    <h3>Runs (20 minutes each)</h3>
+    <div class="chips runs" id="runs"></div>
+    <h3 id="dayHead">Days on 1,800</h3>
+    <div class="chips days" id="days"></div>
+    <div class="status" id="status"></div>
+    <h3>Notes</h3>
+    <textarea id="note" placeholder="Travel, how the runs felt, anything worth remembering"></textarea>
+  </section>
+
+  <section class="card" aria-labelledby="logh">
+    <h2 id="logh">Week log</h2>
+    <p class="note">Tap a week to open it. Green weeks earned a token.</p>
+    <div class="scroll"><table class="log"><thead><tr><th>Week of</th><th>Plan</th><th class="n">Sessions</th><th class="n">Days</th><th class="n">Token</th><th class="hide">Notes</th></tr></thead><tbody id="logb"></tbody></table></div>
+  </section>
+
+  <section class="card" aria-labelledby="seth">
+    <h2 id="seth">Settings and backup</h2>
+    <div class="set" style="margin-top:14px">
+      <label>Days on target to lock a week <input type="number" id="need" min="1" max="7"></label>
+      <label>First week <input type="date" id="start"></label>
+    </div>
+    <p class="note">A token needs a Token week, all 4 sessions, all 3 runs, and at least that many days at 1,800 calories. Your data stays in this browser on this device.</p>
+    <div class="set">
+      <button class="btn" id="copy">Copy backup</button>
+      <button class="btn" id="showRestore">Restore from backup</button>
+      <span class="note" id="msg" role="status"></span>
+    </div>
+    <div id="restoreBox" hidden style="margin-top:12px">
+      <textarea id="restoreTxt" placeholder="Paste a backup here"></textarea>
+      <div class="set" style="margin-top:8px"><button class="btn" id="doRestore">Replace my data with this backup</button></div>
+    </div>
+  </section>
+</div></main>
+
+<script>
+{
+const KEY='locked-in-20-v1', GOAL=20;
+const LIFTS=['Upper','Lower','Full body','Cross-train'], DAYN=['M','T','W','T','F','S','S'];
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const monday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());return addD(x,-((x.getDay()+6)%7))};
+const fmt=(d,o)=>d.toLocaleDateString('en-US',o||{month:'short',day:'numeric'});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let S;
+function fresh(){const w={};let d=parse('2026-11-30');while(d<parse('2027-01-04')){w[iso(d)]={plan:'drop',s:Array(7).fill(false),d:Array(7).fill(false),note:''};d=addD(d,7)}return{need:6,start:'2026-11-30',weeks:w}}
+function load(){try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&p.weeks)return p}}catch(e){}return fresh()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+S=load();
+
+const wk=k=>S.weeks[k]||(S.weeks[k]={plan:null,s:Array(7).fill(false),d:Array(7).fill(false),note:''});
+const sess=w=>w.s.filter(Boolean).length, days=w=>w.d.filter(Boolean).length;
+const locked=w=>w.plan==='token'&&sess(w)===7&&days(w)>=S.need;
+
+function weekKeys(){
+  const start=monday(parse(S.start)), now=monday(new Date());
+  let last=addD(now,7);
+  for(const k of Object.keys(S.weeks)){const d=parse(k);const w=S.weeks[k];if(d>last&&(w.plan||sess(w)||days(w)||w.note))last=d}
+  const out=[];for(let d=start;d<=last;d=addD(d,7))out.push(iso(d));return out;
+}
+function tokenMap(){const m={};let n=0;for(const k of weekKeys()){const w=S.weeks[k];if(w&&locked(w))m[k]=++n}return m}
+
+let cur=(()=>{const now=monday(new Date()),st=monday(parse(S.start));return iso(now<st?st:now)})();
+let lastCount=null;
+
+function chip(label,on,i,grp,sub){return `<button class="chip" aria-pressed="${on}" data-g="${grp}" data-i="${i}">${esc(label)}${sub?`<small>${esc(sub)}</small>`:''}</button>`}
+
+function render(){
+  const tm=tokenMap(), n=Object.keys(tm).length, w=wk(cur), d0=parse(cur);
+  document.getElementById('count').firstChild.nodeValue=String(n);
+  document.getElementById('sub').textContent=`tokens earned · about ${n} lb of fat · ${Math.max(0,GOAL-n)} to go`;
+  document.getElementById('wallet').innerHTML=Array.from({length:GOAL},(_,i)=>`<div class="tok${i<n?' on':''}${lastCount!==null&&i>=lastCount&&i<n?' new':''}" aria-label="Token ${i+1}${i<n?' earned':''}">${i+1}</div>`).join('');
+  lastCount=n;
+  document.getElementById('wk').textContent=`${fmt(d0)} – ${fmt(addD(d0,6))}`;
+  const thisMon=iso(monday(new Date()));
+  document.getElementById('wkSub').textContent=cur===thisMon?'This week':(d0>parse(thisMon)?'Upcoming week':'Past week')+' · '+d0.getFullYear();
+  document.getElementById('pToken').setAttribute('aria-pressed',w.plan==='token');
+  document.getElementById('pDrop').setAttribute('aria-pressed',w.plan==='drop');
+  document.getElementById('lifts').innerHTML=LIFTS.map((l,i)=>chip(l,w.s[i],i,'s')).join('');
+  document.getElementById('runs').innerHTML=[0,1,2].map(i=>chip('Run '+(i+1),w.s[4+i],4+i,'s','20 min')).join('');
+  document.getElementById('days').innerHTML=DAYN.map((l,i)=>chip(l,w.d[i],i,'d',fmt(addD(d0,i),{day:'numeric'}))).join('');
+  document.getElementById('dayHead').textContent=`Days on 1,800 (${days(w)} of 7, need ${S.need})`;
+  const st=document.getElementById('status');
+  const s=sess(w), dd=days(w);
+  if(locked(w)){st.className='status ok';st.innerHTML=`Locked in. Token #${tm[cur]} earned.<span>One more pound of fat gone.</span>`}
+  else if(w.plan==='drop'){st.className='status';st.innerHTML=`Drop cloth week.<span>Eat around maintenance, keep lifting and running, and don't stress.</span>`}
+  else if(w.plan==='token'){const left=[];if(s<7)left.push(`${7-s} session${7-s>1?'s':''}`);if(dd<S.need)left.push(`${S.need-dd} day${S.need-dd>1?'s':''} on target`);st.className='status';st.innerHTML=`Token week in progress.<span>Still to go: ${left.join(' and ')}.</span>`}
+  else{st.className='status';st.innerHTML=`No plan yet.<span>Sunday night, pick Token week or Drop cloth.</span>`}
+  const note=document.getElementById('note');if(document.activeElement!==note)note.value=w.note||'';
+  document.getElementById('prev').disabled=cur===iso(monday(parse(S.start)));
+  document.getElementById('logb').innerHTML=weekKeys().slice().reverse().map(k=>{const x=S.weeks[k]||{plan:null,s:[],d:[],note:''};const L=locked(x)&&x.plan;
+    return `<tr data-k="${k}" class="${k===cur?'cur ':''}${L?'lk':''}"><td>${fmt(parse(k),{month:'short',day:'numeric',year:'2-digit'})}</td><td>${x.plan==='token'?'<span class="pill t">Token</span>':x.plan==='drop'?'<span class="pill">Drop cloth</span>':'<span class="note">–</span>'}</td><td class="n">${(x.s||[]).filter(Boolean).length}/7</td><td class="n">${(x.d||[]).filter(Boolean).length}/7</td><td class="n">${tm[k]?'#'+tm[k]:''}</td><td class="hide note">${esc((x.note||'').slice(0,40))}</td></tr>`}).join('');
+  document.getElementById('need').value=S.need;
+  document.getElementById('start').value=S.start;
+}
+
+function setPlan(p){const w=wk(cur);w.plan=w.plan===p?null:p;save();render()}
+document.getElementById('pToken').addEventListener('click',()=>setPlan('token'));
+document.getElementById('pDrop').addEventListener('click',()=>setPlan('drop'));
+document.querySelector('main').addEventListener('click',e=>{
+  const b=e.target.closest('.chip');if(b){const w=wk(cur),i=+b.dataset.i;const arr=b.dataset.g==='s'?w.s:w.d;arr[i]=!arr[i];save();render();return}
+  const r=e.target.closest('tr[data-k]');if(r){cur=r.dataset.k;render();window.scrollTo({top:0,behavior:'smooth'})}
+});
+document.getElementById('prev').addEventListener('click',()=>{cur=iso(addD(parse(cur),-7));render()});
+document.getElementById('next').addEventListener('click',()=>{cur=iso(addD(parse(cur),7));render()});
+document.getElementById('note').addEventListener('input',e=>{wk(cur).note=e.target.value;save()});
+document.getElementById('note').addEventListener('blur',render);
+document.getElementById('need').addEventListener('change',e=>{const v=Math.min(7,Math.max(1,parseInt(e.target.value,10)||6));S.need=v;save();render()});
+document.getElementById('start').addEventListener('change',e=>{if(e.target.value){S.start=iso(monday(parse(e.target.value)));if(parse(cur)<parse(S.start))cur=S.start;save();render()}});
+const msg=t=>{const m=document.getElementById('msg');m.textContent=t;setTimeout(()=>{if(m.textContent===t)m.textContent=''},4000)};
+document.getElementById('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(S));msg('Backup copied. Paste it somewhere safe.')}catch(e){msg('Copy was blocked here. Try on your own site.')}});
+document.getElementById('showRestore').addEventListener('click',()=>{const b=document.getElementById('restoreBox');b.hidden=!b.hidden});
+document.getElementById('doRestore').addEventListener('click',()=>{try{const p=JSON.parse(document.getElementById('restoreTxt').value);if(!p||typeof p.weeks!=='object')throw 0;S={need:+p.need||6,start:p.start||'2026-11-30',weeks:p.weeks};save();document.getElementById('restoreBox').hidden=true;render();msg('Backup restored.')}catch(e){msg('That doesn’t look like a backup from this tracker.')}});
+render();
+}
+</script>
+</body>
+</html>

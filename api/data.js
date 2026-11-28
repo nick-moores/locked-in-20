@@ -5,6 +5,7 @@
 
    Storage layout in Redis:
      hash "weeks"   field = week key "2026-11-30", value = JSON {plan, s, d, note, u}
+     hash "urges"   field = session id, value = JSON {t, strength, trigger, feeling, note, after, choice, surfed, u}
      string "settings"  JSON {need, start, u}
    u = when that item was last edited (ms). A save only overwrites an item if it is at least as new.
 
@@ -51,6 +52,15 @@ const cleanWeek = w => (w && typeof w === 'object')
 const cleanSettings = x => (x && typeof x === 'object' && DATE.test(x.start))
   ? { need: Math.min(7, Math.max(1, parseInt(x.need, 10) || 6)), start: x.start, u: Number(x.u) || 0 }
   : null;
+const level = x => (Number(x) >= 1 && Number(x) <= 10) ? Math.round(Number(x)) : null;
+const cleanUrge = x => (x && typeof x === 'object' && Number(x.t) > 0)
+  ? { t: Number(x.t), strength: level(x.strength),
+      trigger: ['habit', 'feeling', 'now', 'unsure', 'hungry'].includes(x.trigger) ? x.trigger : null,
+      feeling: x.feeling ? String(x.feeling).slice(0, 40) : null, note: String(x.note || '').slice(0, 2000),
+      after: level(x.after), choice: ['pass', 'planned', 'bed', 'eat'].includes(x.choice) ? x.choice : null,
+      surfed: !!x.surfed, u: Number(x.u) || 0 }
+  : null;
+const URGE_ID = /^[a-z0-9]{4,40}$/;
 const parse = s => { try { return JSON.parse(s); } catch { return null; } };
 
 module.exports = async (req, res) => {
@@ -62,10 +72,11 @@ module.exports = async (req, res) => {
   }
   try {
     if (req.method === 'GET') {
-      const [flat, settings] = await redis([['HGETALL', 'weeks'], ['GET', 'settings']]);
-      const weeks = {};
+      const [flat, settings, flatU] = await redis([['HGETALL', 'weeks'], ['GET', 'settings'], ['HGETALL', 'urges']]);
+      const weeks = {}, urges = {};
       for (let i = 0; i < (flat || []).length; i += 2) { const w = parse(flat[i + 1]); if (w) weeks[flat[i]] = w; }
-      return res.status(200).json({ weeks, settings: parse(settings) });
+      for (let i = 0; i < (flatU || []).length; i += 2) { const x = parse(flatU[i + 1]); if (x) urges[flatU[i]] = x; }
+      return res.status(200).json({ weeks, urges, settings: parse(settings) });
     }
 
     if (req.method === 'POST') {
@@ -73,13 +84,18 @@ module.exports = async (req, res) => {
       const incoming = {};
       for (const [k, w] of Object.entries(body.weeks || {})) { const c = DATE.test(k) && cleanWeek(w); if (c) incoming[k] = c; }
       const settings = body.settings ? cleanSettings(body.settings) : null;
+      const inUrges = {};
+      for (const [id, x] of Object.entries(body.urges || {})) { const c = URGE_ID.test(id) && cleanUrge(x); if (c) inUrges[id] = c; }
+      const ids = Object.keys(inUrges);
+      const urgePairs = list => list.flatMap(id => [id, JSON.stringify(inUrges[id])]);
       const keys = Object.keys(incoming);
       const pairs = ks => ks.flatMap(k => [k, JSON.stringify(incoming[k])]);
 
       if (body.replace) {
         // Restore / "replace with this device": the synced copy becomes exactly what was sent.
-        const cmds = [['DEL', 'weeks']];
+        const cmds = [['DEL', 'weeks'], ['DEL', 'urges']];
         if (keys.length) cmds.push(['HSET', 'weeks', ...pairs(keys)]);
+        if (ids.length) cmds.push(['HSET', 'urges', ...urgePairs(ids)]);
         if (settings) cmds.push(['SET', 'settings', JSON.stringify(settings)]);
         await redis(cmds, '/multi-exec');
         return res.status(200).json({ ok: true });
@@ -88,12 +104,16 @@ module.exports = async (req, res) => {
       // Normal save: keep whichever version of each week (and the settings) was edited last.
       const lookups = [];
       if (keys.length) lookups.push(['HMGET', 'weeks', ...keys]);
+      if (ids.length) lookups.push(['HMGET', 'urges', ...ids]);
       if (settings) lookups.push(['GET', 'settings']);
       const found = lookups.length ? await redis(lookups) : [];
       const current = keys.length ? found.shift() : [];
+      const currentU = ids.length ? found.shift() : [];
       const newer = keys.filter((k, i) => !current[i] || incoming[k].u >= ((parse(current[i]) || {}).u || 0));
+      const newerU = ids.filter((id, i) => !currentU[i] || inUrges[id].u >= ((parse(currentU[i]) || {}).u || 0));
       const cmds = [];
       if (newer.length) cmds.push(['HSET', 'weeks', ...pairs(newer)]);
+      if (newerU.length) cmds.push(['HSET', 'urges', ...urgePairs(newerU)]);
       if (settings) { const cur = parse(found.shift()); if (!cur || settings.u >= (cur.u || 0)) cmds.push(['SET', 'settings', JSON.stringify(settings)]); }
       if (cmds.length) await redis(cmds);
       return res.status(200).json({ ok: true, kept: keys.filter(k => !newer.includes(k)) });

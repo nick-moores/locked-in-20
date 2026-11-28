@@ -88,7 +88,7 @@ export function start(app) {
     busy = true; problem = ''; showStatus();
     try {
       const remote = await api('GET');
-      const remoteEmpty = !Object.keys(remote.weeks).length && !remote.settings;
+      const remoteEmpty = !Object.keys(remote.weeks).length && !Object.keys(remote.urges || {}).length && !remote.settings;
       if (localStorage.getItem(LINKED) !== '1') {
         // First sync on this device.
         if (remoteEmpty) app.setPending(['*']);                     // nothing synced yet: upload this device
@@ -123,6 +123,16 @@ export function start(app) {
     }
     // Weeks gone from the server (another device restored a backup) and not edited here go away too.
     for (const k of Object.keys(S.weeks)) if (!(k in remote.weeks) && !pending.has(k)) delete S.weeks[k];
+    // Urge sessions: same rule as weeks, keyed 'urge:<id>' in the pending list.
+    S.urges = S.urges || {};
+    const remoteUrges = remote.urges || {};
+    for (const [id, r] of Object.entries(remoteUrges)) {
+      const k = 'urge:' + id, local = S.urges[id];
+      if (pending.has(k) && local && (local.u || 0) >= (r.u || 0)) continue;
+      S.urges[id] = { ...r };
+      pending.delete(k);
+    }
+    for (const id of Object.keys(S.urges)) if (!(id in remoteUrges) && !pending.has('urge:' + id)) delete S.urges[id];
     const rs = remote.settings;
     if (rs && !(pending.has('settings') && (S.u || 0) >= (rs.u || 0))) {
       S.need = rs.need; S.start = rs.start; S.u = rs.u; pending.delete('settings');
@@ -140,10 +150,19 @@ export function start(app) {
     if (replace) {
       // Skip weeks that are completely blank (render() creates these just by viewing a week).
       keys = ['settings', ...Object.keys(S.weeks).filter(k => { const w = S.weeks[k];
-        return w.plan || w.note || (w.s || []).some(Boolean) || (w.d || []).some(Boolean); })];
+        return w.plan || w.note || (w.s || []).some(Boolean) || (w.d || []).some(Boolean); }),
+        ...Object.keys(S.urges || {}).map(id => 'urge:' + id)];
     }
-    const sentU = {}, weeks = {};
+    const sentU = {}, weeks = {}, urges = {};
     for (const k of keys) {
+      if (k.startsWith('urge:')) {
+        const id = k.slice(5), x = (S.urges || {})[id];
+        if (!x) continue;
+        if (!x.u) x.u = Date.now();
+        sentU[k] = x.u;
+        urges[id] = { ...x };
+        continue;
+      }
       if (k === 'settings' || k === '*' || !S.weeks[k]) continue;
       const w = S.weeks[k];
       if (!w.u) w.u = Date.now();
@@ -156,9 +175,9 @@ export function start(app) {
       sentU.settings = S.u;
       settings = { need: S.need, start: S.start, u: S.u };
     }
-    await api('POST', { replace, weeks, settings });
+    await api('POST', { replace, weeks, urges, settings });
     const now = app.getState();
-    const uNow = k => (k === 'settings' ? now.u : now.weeks[k]?.u) || 0;
+    const uNow = k => (k === 'settings' ? now.u : k.startsWith('urge:') ? now.urges?.[k.slice(5)]?.u : now.weeks[k]?.u) || 0;
     app.setPending(app.getPending().filter(k => {
       if (k === '*') return !replace;
       return !(k in sentU && uNow(k) === sentU[k]);
@@ -174,8 +193,10 @@ export function start(app) {
 function fromServer(remote) {
   const weeks = {};
   for (const [k, r] of Object.entries(remote.weeks)) weeks[k] = { plan: r.plan, s: r.s, d: r.d, note: r.note, u: r.u };
+  const urges = {};
+  for (const [id, r] of Object.entries(remote.urges || {})) urges[id] = { ...r };
   const st = remote.settings;
-  return { need: st?.need ?? 6, start: st?.start ?? '2026-11-30', u: st?.u || 0, weeks };
+  return { need: st?.need ?? 6, start: st?.start ?? '2026-11-30', u: st?.u || 0, weeks, urges };
 }
 
 const seven = a => Array.from({ length: 7 }, (_, i) => !!(a || [])[i]);

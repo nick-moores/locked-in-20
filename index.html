@@ -67,6 +67,12 @@ input[type=number]{width:72px}
 input[type=password]{width:min(100%,320px)}
 .sync{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .sync form,.sync .set{margin-top:10px}
+.gongs{margin-top:18px}.gongs p{margin:0 0 8px;font-weight:700;font-size:15px}
+.gongs .row{display:flex;flex-wrap:wrap;gap:8px}
+.gongb{min-height:48px;padding:0 16px;border-radius:12px;border:2px solid var(--chalk);background:rgba(255,255,255,.1);color:var(--chalk);font-weight:800;cursor:pointer}
+.gongb.done{background:var(--chalk);color:var(--redk)}
+header button:focus-visible{outline-color:var(--chalk)}
+.urgeb{margin-top:12px;min-height:52px;padding:0 20px;border-radius:12px;border:0;background:#151312;color:var(--chalk);font-weight:800;font-size:17px;cursor:pointer}
 .btn{min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font-weight:700;cursor:pointer}
 .note{color:var(--mute);font-size:14px}
 .scroll{overflow-x:auto}
@@ -79,6 +85,11 @@ input[type=password]{width:min(100%,320px)}
     <h1>20 Locked-In Weeks</h1>
     <div class="big" id="count">0<span style="font-size:.45em;opacity:.8"> / 20</span></div>
     <div class="sub" id="sub">tokens earned</div>
+    <div class="gongs">
+      <p>Hit 1,800? Ring the gong.</p>
+      <div class="row"><button class="gongb" data-ago="1">Yesterday</button><button class="gongb" data-ago="0">Today</button></div>
+    </div>
+    <button class="urgeb" id="urgeBtn">🌊 Riding an urge? Take 5 minutes</button>
   </div>
   <div class="wallet" id="wallet" aria-label="Token wallet"></div>
 </div></header>
@@ -105,6 +116,8 @@ input[type=password]{width:min(100%,320px)}
     <h3>Notes</h3>
     <textarea id="note" placeholder="Travel, how the runs felt, anything worth remembering"></textarea>
   </section>
+
+  <section class="card" id="waves" aria-labelledby="wavesh"><h2 id="wavesh">Waves surfed</h2></section>
 
   <section class="card" aria-labelledby="logh">
     <h2 id="logh">Week log</h2>
@@ -157,6 +170,8 @@ input[type=password]{width:min(100%,320px)}
   </section>
 </div></main>
 
+<script src="gong.js"></script>
+<script src="urge.js"></script>
 <script>
 /* Owns: the token rules, the data in S, saving to localStorage, and drawing the page.
    Talks to: sync.js (loaded at the bottom) only through the `app` object. This file never calls the server.
@@ -173,10 +188,11 @@ const fmt=(d,o)=>d.toLocaleDateString('en-US',o||{month:'short',day:'numeric'});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let S;
-function fresh(){const w={};let d=parse('2026-11-30');while(d<parse('2027-01-04')){w[iso(d)]={plan:'drop',s:Array(7).fill(false),d:Array(7).fill(false),note:''};d=addD(d,7)}return{need:6,start:'2026-11-30',weeks:w}}
+function fresh(){const w={};let d=parse('2026-11-30');while(d<parse('2027-01-04')){w[iso(d)]={plan:'drop',s:Array(7).fill(false),d:Array(7).fill(false),note:''};d=addD(d,7)}return{need:6,start:'2026-11-30',weeks:w,urges:{}}}
 function load(){try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&p.weeks)return p}}catch(e){}return fresh()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 S=load();
+S.urges=S.urges||{};   // urge-surfing sessions (urge.js); older saves don't have this
 
 // Pending = keys changed on this device but not yet confirmed by the server: week keys, 'settings',
 // or '*' (replace the whole account with this device). Kept here, not in sync.js, so edits made
@@ -184,9 +200,10 @@ S=load();
 function getPending(){try{return JSON.parse(localStorage.getItem(PENDING))||[]}catch(e){return[]}}
 function setPending(p){try{localStorage.setItem(PENDING,JSON.stringify([...new Set(p)]))}catch(e){}}
 // Call after every edit. k = a week key ('2026-11-30') or 'settings'. u = when it was last edited (ms).
-function changed(k){if(k==='settings')S.u=Date.now();else wk(k).u=Date.now();save();setPending([...getPending(),k]);app.onChange()}
+// Keys: a week ('2026-11-30'), 'settings', or an urge session ('urge:<id>').
+function changed(k){if(k==='settings')S.u=Date.now();else if(k.startsWith('urge:'))S.urges[k.slice(5)].u=Date.now();else wk(k).u=Date.now();save();setPending([...getPending(),k]);app.onChange()}
 // True if this device holds anything beyond the starting defaults.
-function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start)return true;
+function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start||Object.keys(S.urges||{}).length)return true;
   return Object.entries(S.weeks).some(([k,w])=>w.note||w.s.some(Boolean)||w.d.some(Boolean)||(w.plan||null)!==((f.weeks[k]||{}).plan||null))}
 
 const wk=k=>S.weeks[k]||(S.weeks[k]={plan:null,s:Array(7).fill(false),d:Array(7).fill(false),note:''});
@@ -233,16 +250,42 @@ function render(){
     return `<tr data-k="${k}" class="${k===cur?'cur ':''}${L?'lk':''}"><td>${fmt(parse(k),{month:'short',day:'numeric',year:'2-digit'})}</td><td>${x.plan==='token'?'<span class="pill t">Token</span>':x.plan==='drop'?'<span class="pill">Drop cloth</span>':'<span class="note">–</span>'}</td><td class="n">${(x.s||[]).filter(Boolean).length}/7</td><td class="n">${(x.d||[]).filter(Boolean).length}/7</td><td class="n">${tm[k]?'#'+tm[k]:''}</td><td class="hide note">${esc((x.note||'').slice(0,40))}</td></tr>`}).join('');
   document.getElementById('need').value=S.need;
   document.getElementById('start').value=S.start;
+  if(window.renderUrgeLog)window.renderUrgeLog(S);
+  for(const b of document.querySelectorAll('.gongb')){const d=addD(new Date(),-b.dataset.ago),x=S.weeks[iso(monday(d))],on=!!(x&&x.d[(d.getDay()+6)%7]);
+    b.classList.toggle('done',on);b.textContent=`${on?'✓ ':''}${b.dataset.ago==='1'?'Yesterday':'Today'} · ${fmt(d,{weekday:'short'})} ${d.getDate()}`;
+    b.setAttribute('aria-label',`${b.dataset.ago==='1'?'Yesterday':'Today'}, ${fmt(d,{weekday:'long',month:'long',day:'numeric'})}: ${on?'logged at 1,800. Ring the gong again':'log a day at 1,800 and ring the gong'}`)}
+}
+
+// The gong ritual (sound and overlay live in gong.js). Logging only ever adds a day; un-tick a day chip to remove one.
+function logDay(date){
+  const k=iso(monday(date)),i=(date.getDay()+6)%7,w=wk(k),again=w.d[i];
+  if(!again){w.d[i]=true;changed(k)}
+  if(parse(k)>=monday(parse(S.start)))cur=k;
+  render();celebrate(date,k,again);
+}
+function celebrate(date,k,again){
+  if(!window.ringGong)return;
+  const w=S.weeks[k],n=days(w),tm=tokenMap(),when=fmt(date,{weekday:'long',month:'short',day:'numeric'});
+  let detail;
+  if(parse(k)<monday(parse(S.start)))detail=`${when} is logged, but it's before your first week (${fmt(monday(parse(S.start)))}), so it won't count yet. Move First week earlier in Settings to count it.`;
+  else if(tm[k])detail=`${when} at 1,800. Week locked in: token #${tm[k]}!`;
+  else if(w.plan==='token')detail=n>=S.need?`${when} at 1,800. That's ${n} days, enough for the week. Finish your sessions to lock it in.`:`${when} at 1,800. ${n} of ${S.need} days this week.`;
+  else detail=`${when} at 1,800. ${n} day${n>1?'s':''} this week.`;
+  window.ringGong({title:again?'GONG! Again!':'GONG!',detail});
 }
 
 function setPlan(p){const w=wk(cur);w.plan=w.plan===p?null:p;changed(cur);render()}
 document.getElementById('pToken').addEventListener('click',()=>setPlan('token'));
 document.getElementById('pDrop').addEventListener('click',()=>setPlan('drop'));
 document.querySelector('main').addEventListener('click',e=>{
-  const b=e.target.closest('.chip');if(b){const w=wk(cur),i=+b.dataset.i;const arr=b.dataset.g==='s'?w.s:w.d;arr[i]=!arr[i];changed(cur);render();return}
+  const b=e.target.closest('.chip');if(b){const w=wk(cur),i=+b.dataset.i;const arr=b.dataset.g==='s'?w.s:w.d;arr[i]=!arr[i];changed(cur);render();
+    if(b.dataset.g==='d'&&arr[i])celebrate(addD(parse(cur),i),cur,false);return}
   const r=e.target.closest('tr[data-k]');if(r){cur=r.dataset.k;render();window.scrollTo({top:0,behavior:'smooth'})}
 });
 document.getElementById('prev').addEventListener('click',()=>{cur=iso(addD(parse(cur),-7));render()});
+document.querySelector('.gongs').addEventListener('click',e=>{const g=e.target.closest('.gongb');if(g)logDay(addD(new Date(),-g.dataset.ago))});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')render()});
+document.getElementById('urgeBtn').addEventListener('click',()=>{location.hash='urge'});   // urge.js opens on #urge   // keeps Today/Yesterday right after midnight
 document.getElementById('next').addEventListener('click',()=>{cur=iso(addD(parse(cur),7));render()});
 document.getElementById('note').addEventListener('input',e=>{wk(cur).note=e.target.value;changed(cur)});
 document.getElementById('note').addEventListener('blur',render);
@@ -257,17 +300,22 @@ document.getElementById('doRestore').addEventListener('click',()=>{try{const p=J
   const now=Date.now(),weeks={};
   for(const [k,w] of Object.entries(p.weeks)){if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||!w)continue;
     weeks[k]={plan:w.plan==='token'||w.plan==='drop'?w.plan:null,s:Array.from({length:7},(_,i)=>!!(w.s||[])[i]),d:Array.from({length:7},(_,i)=>!!(w.d||[])[i]),note:String(w.note||''),u:now}}
-  S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,u:now};
+  const urges={},lvl=x=>(x>=1&&x<=10)?Math.round(x):null;
+  for(const [id,x] of Object.entries(p.urges||{})){if(!/^[a-z0-9]{4,40}$/.test(id)||!x||!+x.t)continue;
+    urges[id]={t:+x.t,strength:lvl(x.strength),trigger:['habit','feeling','now','unsure','hungry'].includes(x.trigger)?x.trigger:null,feeling:x.feeling?String(x.feeling).slice(0,40):null,
+      note:String(x.note||'').slice(0,2000),after:lvl(x.after),choice:['pass','planned','bed','eat'].includes(x.choice)?x.choice:null,surfed:!!x.surfed,u:now}}
+  S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,urges,u:now};
   save();setPending(['*']);app.onChange();document.getElementById('restoreBox').hidden=true;render();msg('Backup restored.')}catch(e){msg('That doesn’t look like a backup from this tracker.')}});
 
 // The only door between this file and sync.js. sync.js replaces onChange with its own scheduler.
 const app={
   getState:()=>S,
-  replaceState(next){S=next;save();render()},
-  fresh, save, render, hasUserData, getPending, setPending,
+  replaceState(next){S=next;S.urges=S.urges||{};save();render()},
+  fresh, save, render, changed, hasUserData, getPending, setPending,
   onChange(){}
 };
 render();
+if(window.initUrge)window.initUrge(app);
 // Sync is optional: if sync.js can't load (offline, file://), the tracker still works.
 import('./sync.js').then(m=>m.start(app)).catch(err=>{console.warn('Sync unavailable:',err);
   document.getElementById('syncMsg').textContent='Sync couldn’t load right now (offline?). Your data is still saved on this device.'});

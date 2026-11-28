@@ -217,12 +217,13 @@ const fmt=(d,o)=>d.toLocaleDateString('en-US',o||{month:'short',day:'numeric'});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let S;
-function fresh(){const w={};let d=parse('2026-11-30');while(d<parse('2027-01-04')){w[iso(d)]={plan:'drop',s:Array(7).fill(false),d:Array(7).fill(false),note:''};d=addD(d,7)}return{need:6,start:'2026-11-30',weeks:w,urges:{},foods:{}}}
+function fresh(){const w={};let d=parse('2026-11-30');while(d<parse('2027-01-04')){w[iso(d)]={plan:'drop',s:Array(7).fill(false),d:Array(7).fill(false),note:''};d=addD(d,7)}return{need:6,start:'2026-11-30',weeks:w,urges:{},foods:{},saved:{}}}
 function load(){try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&p.weeks)return p}}catch(e){}return fresh()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 S=load();
 S.urges=S.urges||{};   // urge-surfing sessions (urge.js); older saves don't have this
-S.foods=S.foods||{};   // food entries, usually logged through Claude (tracker-mcp); {date,t,name,cal,p,c,f,meal,deleted,u}
+S.foods=S.foods||{};   // food entries, usually logged through Claude (lib/mcp.js); {date,t,name,cal,p,c,f,fib,meal,src,deleted,u}
+S.saved=S.saved||{};   // saved foods (regulars), per serving; managed through Claude
 const TARGET=1800;     // daily calorie target shown in the food log
 
 // Pending = keys changed on this device but not yet confirmed by the server: week keys, 'settings',
@@ -232,9 +233,9 @@ function getPending(){try{return JSON.parse(localStorage.getItem(PENDING))||[]}c
 function setPending(p){try{localStorage.setItem(PENDING,JSON.stringify([...new Set(p)]))}catch(e){}}
 // Call after every edit. k = a week key ('2026-11-30') or 'settings'. u = when it was last edited (ms).
 // Keys: a week ('2026-11-30'), 'settings', or an urge session ('urge:<id>').
-function changed(k){if(k==='settings')S.u=Date.now();else if(k.startsWith('urge:'))S.urges[k.slice(5)].u=Date.now();else if(k.startsWith('food:'))S.foods[k.slice(5)].u=Date.now();else wk(k).u=Date.now();save();setPending([...getPending(),k]);app.onChange()}
+function changed(k){if(k==='settings')S.u=Date.now();else if(k.startsWith('urge:'))S.urges[k.slice(5)].u=Date.now();else if(k.startsWith('food:'))S.foods[k.slice(5)].u=Date.now();else if(k.startsWith('saved:'))S.saved[k.slice(6)].u=Date.now();else wk(k).u=Date.now();save();setPending([...getPending(),k]);app.onChange()}
 // True if this device holds anything beyond the starting defaults.
-function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start||Object.keys(S.urges||{}).length||Object.keys(S.foods||{}).length)return true;
+function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start||Object.keys(S.urges||{}).length||Object.keys(S.foods||{}).length||Object.keys(S.saved||{}).length)return true;
   return Object.entries(S.weeks).some(([k,w])=>w.note||w.s.some(Boolean)||w.d.some(Boolean)||(w.plan||null)!==((f.weeks[k]||{}).plan||null))}
 
 const wk=k=>S.weeks[k]||(S.weeks[k]={plan:null,s:Array(7).fill(false),d:Array(7).fill(false),note:''});
@@ -333,14 +334,14 @@ function dayFoods(date){return Object.entries(S.foods||{}).filter(([,x])=>x.date
 function renderFood(){
   const d=parse(foodDay),today=iso(new Date()),list=dayFoods(foodDay);
   document.getElementById('fDay').textContent=(foodDay===today?'Today · ':foodDay===iso(addD(new Date(),-1))?'Yesterday · ':'')+fmt(d,{weekday:'short',month:'short',day:'numeric'});
-  const tot=list.reduce((t,[,x])=>({cal:t.cal+(x.cal||0),p:t.p+(x.p||0),c:t.c+(x.c||0),f:t.f+(x.f||0)}),{cal:0,p:0,c:0,f:0});
+  const tot=list.reduce((t,[,x])=>({cal:t.cal+(x.cal||0),p:t.p+(x.p||0),c:t.c+(x.c||0),f:t.f+(x.f||0),fib:t.fib+(x.fib||0)}),{cal:0,p:0,c:0,f:0,fib:0});
   const pct=Math.min(100,tot.cal/TARGET*100),left=TARGET-tot.cal;
   document.getElementById('fBody').innerHTML=!list.length
     ?`<p class="note" style="margin-top:12px">Nothing logged for this day. Tell Claude what you ate, like “2 eggs and toast for breakfast”, and it shows up here.</p>`
     :`<div class="fbar${left<0?' over':''}" role="img" aria-label="${fnum(tot.cal)} of ${fnum(TARGET)} calories"><span style="width:${pct}%"></span></div>
       <div class="ftot">${fnum(tot.cal)} of ${fnum(TARGET)} cal · ${left>=0?fnum(left)+' left':fnum(-left)+' over'}</div>
-      <div class="fmac">Protein ${fnum(tot.p)} g · Carbs ${fnum(tot.c)} g · Fat ${fnum(tot.f)} g</div>
-      <ul class="flist">${list.map(([id,x])=>`<li><div class="fn">${esc(x.name)}<small>${[x.meal?x.meal[0].toUpperCase()+x.meal.slice(1):'',x.p!=null?`P ${fnum(x.p)}`:'',x.c!=null?`C ${fnum(x.c)}`:'',x.f!=null?`F ${fnum(x.f)}`:'',x.src?'USDA':''].filter(Boolean).join(' · ')}</small></div>
+      <div class="fmac">Protein ${fnum(tot.p)} g · Carbs ${fnum(tot.c)} g · Fat ${fnum(tot.f)} g · Fiber ${fnum(tot.fib)} g</div>
+      <ul class="flist">${list.map(([id,x])=>`<li><div class="fn">${esc(x.name)}<small>${[x.meal?x.meal[0].toUpperCase()+x.meal.slice(1):'',x.p!=null?`P ${fnum(x.p)}`:'',x.c!=null?`C ${fnum(x.c)}`:'',x.f!=null?`F ${fnum(x.f)}`:'',x.fib!=null?`Fib ${fnum(x.fib)}`:'',x.src?.startsWith('usda:')?'USDA':x.src?.startsWith('saved:')?'Saved':''].filter(Boolean).join(' · ')}</small></div>
         <span class="fc">${fnum(x.cal)}</span><button class="fdel" data-id="${id}" aria-label="Delete ${esc(x.name)}">×</button></li>`).join('')}</ul>`;
 }
 
@@ -380,15 +381,18 @@ document.getElementById('doRestore').addEventListener('click',()=>{if(readOnly)r
       note:String(x.note||'').slice(0,2000),after:lvl(x.after),choice:['pass','planned','bed','eat'].includes(x.choice)?x.choice:null,surfed:!!x.surfed,u:now}}
   const foods={},n=(x,m)=>{const v=Number(x);return Number.isFinite(v)&&v>=0?Math.min(v,m):null};
   for(const [id,x] of Object.entries(p.foods||{})){if(!/^[a-z0-9]{4,40}$/.test(id)||!x||!/^\d{4}-\d{2}-\d{2}$/.test(x.date)||!String(x.name||'').trim())continue;
-    foods[id]={date:x.date,t:+x.t||0,name:String(x.name).trim().slice(0,120),cal:Math.round(n(x.cal,10000)||0),p:n(x.p,1000),c:n(x.c,1000),f:n(x.f,1000),
-      meal:['breakfast','lunch','dinner','snack'].includes(x.meal)?x.meal:null,src:/^usda:\d{1,10}$/.test(x.src||'')?x.src:null,deleted:!!x.deleted,u:now}}
-  S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,urges,foods,u:now};
+    foods[id]={date:x.date,t:+x.t||0,name:String(x.name).trim().slice(0,120),cal:Math.round(n(x.cal,10000)||0),p:n(x.p,1000),c:n(x.c,1000),f:n(x.f,1000),fib:n(x.fib,1000),
+      meal:['breakfast','lunch','dinner','snack'].includes(x.meal)?x.meal:null,src:/^(usda:\d{1,10}|saved:[a-z0-9]{4,40})$/.test(x.src||'')?x.src:null,deleted:!!x.deleted,u:now}}
+  const saved={};
+  for(const [id,x] of Object.entries(p.saved||{})){if(!/^[a-z0-9]{4,40}$/.test(id)||!x||!String(x.name||'').trim())continue;
+    saved[id]={name:String(x.name).trim().slice(0,80),serving:String(x.serving||'1 serving').slice(0,60),grams:n(x.grams,5000),cal:n(x.cal,5000)||0,p:n(x.p,500),c:n(x.c,500),f:n(x.f,500),fib:n(x.fib,500),deleted:!!x.deleted,u:now}}
+  S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,urges,foods,saved,u:now};
   save();setPending(['*']);app.onChange();document.getElementById('restoreBox').hidden=true;render();msg('Backup restored.')}catch(e){msg('That doesn’t look like a backup from this tracker.')}});
 
 // The only door between this file and sync.js. sync.js replaces onChange with its own scheduler.
 const app={
   getState:()=>S,
-  replaceState(next){S=next;S.urges=S.urges||{};S.foods=S.foods||{};save();render()},
+  replaceState(next){S=next;S.urges=S.urges||{};S.foods=S.foods||{};S.saved=S.saved||{};save();render()},
   fresh, save, render, changed, hasUserData, getPending, setPending, setReadOnly, isReadOnly:()=>readOnly,
   onChange(){}
 };

@@ -9,8 +9,8 @@
 const PASS = 'locked-in-20-pass';       // the passphrase, saved on this device after it's accepted
 const LINKED = 'locked-in-20-linked';   // '1' once this device's data has been reconciled with the synced copy
 const $ = id => document.getElementById(id);
-// Collections of id-keyed items besides weeks. Pending keys look like 'urge:<id>' / 'food:<id>'.
-const ITEMS = { urges: 'urge:', foods: 'food:' };
+// Collections of id-keyed items besides weeks. Pending keys look like 'urge:<id>' / 'food:<id>' / 'saved:<id>'.
+const ITEMS = { urges: 'urge:', foods: 'food:', saved: 'saved:' };
 const itemOf = k => { for (const [name, pre] of Object.entries(ITEMS)) if (k.startsWith(pre)) return [name, k.slice(pre.length)]; return null; };
 
 export function start(app) {

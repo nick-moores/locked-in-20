@@ -63,9 +63,15 @@ Data always lives in the browser's localStorage. When a device is connected with
       date: "2026-11-28", t: 1764350000000,         // the day it counts toward, and when it was logged
       name: "2 large eggs, scrambled", cal: 180, p: 12, c: 1, f: 14,   // p/c/f in grams, or null
       meal: "breakfast" | "lunch" | "dinner" | "snack" | null,
+      fib: 1,                                        // fiber in grams, or null
+      src: "usda:172187" | "saved:<id>" | null,      // where the numbers came from
       deleted: false,                                // true = removed (kept so the deletion syncs)
       u: 1764350000000
     }
+  },
+  saved: {                                           // saved foods (regulars), nutrition for ONE serving
+    "a1b2c3d4e5f6": { name: "Kodiak pancakes", serving: "1 pancake (35 g)", grams: 35,
+                      cal: 47, p: 3, c: 7, f: 1, fib: 1, deleted: false, u: 1764350000000 }
   }
 }
 ```
@@ -74,10 +80,11 @@ Data always lives in the browser's localStorage. When a device is connected with
 - Hash `weeks`: each field is a week key, and its value is that week as JSON, including `u`.
 - Hash `urges`: each field is a session id, and its value is that session as JSON, including `u`.
 - Hash `foods`: each field is an entry id, and its value is that entry as JSON, including `u` and `deleted`.
+- Hash `saved`: each field is a saved-food id, and its value is that food's per-serving nutrition as JSON.
 - String `settings`: `{need, start, u}`.
 
 **Other localStorage keys:**
-- `locked-in-20-pending`: what changed here and hasn't reached the server yet. It holds week keys, `"urge:<id>"`, `"food:<id>"`, `"settings"`, or `"*"`, meaning "replace the synced copy with this device". It's written by `index.html`, so offline edits are remembered even if `sync.js` never loads.
+- `locked-in-20-pending`: what changed here and hasn't reached the server yet. It holds week keys, `"urge:<id>"`, `"food:<id>"`, `"saved:<id>"`, `"settings"`, or `"*"`, meaning "replace the synced copy with this device". It's written by `index.html`, so offline edits are remembered even if `sync.js` never loads.
 - `locked-in-20-pass`: the passphrase, saved after the server accepts it.
 - `locked-in-20-linked`: `"1"` once this device has been reconciled with the synced copy.
 
@@ -119,6 +126,8 @@ Sync also runs on page load, when the app comes back into view, when the device 
 3. `lib/mcp.js` fetches that food (cached per warm instance) and has `forGrams()` work out 182 kcal and the macros, so Claude doesn't do the math. It saves the entry with `src: "usda:172187"` through `lib/store.js`, which validates it with `cleanFood()` into the `foods` hash.
 4. If there's no good match or no `USDA_API_KEY`, Claude logs `{ name, calories, … }` itself and says it's an estimate.
 
+**Saved foods** ("14 Kodiak pancakes for breakfast"): Claude checks `list_saved_foods`, then calls `log_food({ items: [{ saved: "Kodiak pancakes", servings: 14 }] })`. The server multiplies the saved per-serving numbers (14 × 47 = 658 cal, 14 g fiber), names the entry "Kodiak pancakes (14 × 1 pancake (35 g), 490 g)" and sets `src: "saved:<id>"`. `save_food` creates a saved food, or updates it if the name already exists. Updating it never changes entries that were already logged. Saved foods sync like everything else, but they have no screen in the app: Claude manages them.
+
 Devices pull new entries on their next sync. Devices pull it on their next sync. `sync.js` treats `foods` and `urges` the same way, through its `ITEMS` table. `renderFood()` in `index.html` draws the Food log card for `foodDay` (today by default; ‹ › change it): the entries that aren't deleted, the total against `TARGET` (1,800), the macros, and a delete button. Deleting sets `deleted: true` and syncs it. Food never ticks a day on its own: days are still ticked by the gong, or by Claude's `mark_day_on_target` when you ask.
 
 **Restore from backup** checks and cleans every week, stamps them all as the newest edits, and sets pending to `"*"`. The next sync sends `replace: true`, which swaps the whole synced copy in one Redis transaction.
@@ -140,7 +149,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | `sync.js` | The sync panel, the saved passphrase, and `sync()` → `merge()` / `push()`. The only browser code that talks to the server. |
 | `api/data.js` | The devices' sync endpoint: passphrase and read-only-key checks, then `lib/store.js`. |
 | `lib/store.js` | All Redis access, the shape of every stored item (`clean*`), and newest-edit-wins on write. |
-| `lib/mcp.js` + `api/mcp/[secret].js` | Claude's eight tools and instructions, plus the URL-secret check. |
+| `lib/mcp.js` + `api/mcp/[secret].js` | Claude's eleven tools (food log, saved foods, USDA, day/week, gong) and instructions, plus the URL-secret check. |
 | `lib/usda.js` | USDA search and detail calls, nutrients per 100 g, portions, `forGrams()`. |
 
 ## 4. Where to Touch What
@@ -168,6 +177,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | Add a field to food entries | `cleanFood()` in `lib/store.js`, the restore cleanup in `index.html`, `renderFood()`, and `log_food`/`update_food` in `lib/mcp.js` |
 | Change how Claude logs (prefer USDA, estimates, asking about portions) | `INSTRUCTIONS` in `lib/mcp.js` |
 | Add or change one of Claude's tools | the `tool(...)` calls in `lib/mcp.js` |
+| Change saved foods (fields, name matching, how servings are multiplied) | `lib/mcp.js`: `save_food`, `findSaved()`, the `saved` branch of `log_food`; `cleanSaved()` in `lib/store.js` |
 | Change the food database or how its numbers are read | `lib/usda.js` (`per100()`, `portions()`) |
 | Change the connector URL secret | Vercel env `MCP_SECRET` (at least 32 characters, Sensitive), then update the URL in Claude |
 | Add another synced collection like `foods` | `COLLECTIONS` in `lib/store.js` and `ITEMS` in `sync.js` |

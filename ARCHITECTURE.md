@@ -134,6 +134,8 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 
 **Read-only (coach) connection:** connecting with `SYNC_VIEW_PASSPHRASE` makes `GET` return `role: "viewer"`, with urge notes blanked. `sync()` then always replaces local data with the server copy, never pushes, and calls `app.setReadOnly(true)`. In read-only mode, `index.html` shows the coach banner, hides the gong buttons, the urge button and restore, and disables the chips, plan buttons, settings and note. Its handlers also refuse to make changes, and `urge.js` won't open `#urge`. The mode is remembered in localStorage (`locked-in-20-viewer`), so it applies right away on the next visit. The server refuses any `POST` from the view passphrase with 403 regardless. **Disconnect this device** on a viewer browser wipes your data from it and unlocks it. If the view passphrase is revoked or changed, the next sync does the same.
 
+**Sync status on the page:** every time `sync.js` updates its panel (`showStatus()`), it also calls `app.setSyncState({kind, text})`. `index.html` (`renderSync()`) shows a quiet "✓ Synced 2:18 PM" / "Syncing…" / "Changes waiting to sync" line under the token count when all is well. When the device isn't syncing, it shows a dark banner at the top with a button that jumps to the Sync panel. That covers: not connected (`off`), waiting for you to choose which copy wins (`asking`), a failed sync or changed passphrase (`problem`), and `sync.js` failing to load (`unavailable`). × hides the banner until the next visit. The coach's read-only view never shows it.
+
 **Not connected or offline:** steps 1–3 work the same, and pending keeps growing until the next successful sync. If `sync.js` can't load, the panel says so and the tracker keeps working.
 
 ## 3. The Load-Bearing Files
@@ -161,6 +163,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | Change what earns a token | `index.html`: `locked()` |
 | Add or rename a session type | `index.html`: `LIFTS`, the `7` in `locked()`, the run chips in `render()`. Also `seven()` in `sync.js` and `api/data.js`. Old data is stored by position, so plan a migration. |
 | Change the default Drop cloth weeks or default N | `index.html`: `fresh()`, and `fromServer()` in `sync.js` |
+| Change the "not syncing" banner or the header sync line | `index.html`: `SB` (banner text per state), `renderSync()`, the `.sb` / `.syncline` CSS. `sync.js`: the `report(...)` calls in `showStatus()` decide the state. |
 | Change the sync panel's wording or buttons | Markup is in `index.html` (`.sync` section). Behaviour is in `sync.js`: `showStatus()` and the handlers. |
 | Change how conflicts are settled | `sync.js`: `merge()` and the first-connect branch in `sync()`, plus the `newer` filter in `write()` in `lib/store.js` |
 | Change what the coach view hides or locks | `index.html`: the `[data-readonly]` CSS rule, the disable loop at the end of `render()`, and `setReadOnly()` |

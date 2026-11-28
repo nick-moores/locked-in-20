@@ -40,13 +40,17 @@ export function start(app) {
     $('syncMsg').textContent = text;
   }
   function showStatus() {
-    if (asking) return show('conflictBox', 'Connected.');
-    if (!pass) return show('passForm', problem || 'Enter your sync passphrase to keep this device in sync with your others.');
+    const time = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    // Tell the page too, so it can warn at the top when this device isn't syncing (index.html: setSyncState).
+    const report = (kind, text = '') => app.setSyncState && app.setSyncState({ kind, text });
+    if (asking) { report('asking'); return show('conflictBox', 'Sync is paused until you choose.'); }
+    if (!pass) { report(problem ? 'problem' : 'off'); return show('passForm', problem || 'This device isn’t syncing yet. Enter your sync passphrase to keep it in step with your other devices.'); }
     let t = viewer ? 'Read-only view of the synced tracker. ' : 'Connected. ';
-    if (busy) t += 'Syncing…';
-    else if (problem) t += problem;
-    else if (app.getPending().length) t += 'Changes waiting to sync.';
-    else if (lastSynced) t += `Synced at ${lastSynced.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`;
+    if (busy) { t += 'Syncing…'; report('busy'); }
+    else if (problem) { t += problem; report('problem'); }
+    else if (app.getPending().length) { t += 'Changes waiting to sync.'; report('pending'); }
+    else if (lastSynced) { t += `Synced at ${time(lastSynced)}.`; report('ok', `Synced ${time(lastSynced)}`); }
+    else report('busy');
     show('connectedBox', t);
   }
 

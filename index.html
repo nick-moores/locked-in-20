@@ -75,6 +75,11 @@ input[type=password]{width:min(100%,320px)}
 .gongb.done{background:var(--chalk);color:var(--redk)}
 header button:focus-visible{outline-color:var(--chalk)}
 .urgeb{margin-top:12px;min-height:52px;padding:0 20px;border-radius:12px;border:0;background:#151312;color:var(--chalk);font-weight:800;font-size:17px;cursor:pointer}
+.sb{position:sticky;top:0;z-index:31;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;background:#151312;color:var(--chalk);font-weight:700;font-size:15px;padding:8px 12px;text-align:center}
+.sb[hidden]{display:none}
+.sb button{min-height:36px;padding:0 14px;border-radius:10px;border:0;background:var(--chalk);color:var(--redk);font:inherit;font-weight:800;cursor:pointer}
+.sb .sbx{background:transparent;color:var(--chalk);border:1px solid rgba(255,255,255,.35);padding:0 10px}
+.syncline{font-size:14px;opacity:.85;margin-top:4px}
 .ro{position:sticky;top:0;z-index:30;background:#151312;color:var(--chalk);text-align:center;font-weight:700;font-size:15px;padding:10px 16px}
 [data-readonly] .gongs p,[data-readonly] .gongs .row,[data-readonly] #urgeBtn,[data-readonly] #showRestore,[data-readonly] #restoreBox{display:none}
 .chip:disabled,.seg button:disabled{cursor:default}
@@ -98,11 +103,13 @@ header button:focus-visible{outline-color:var(--chalk)}
 </head>
 <body>
 <div class="ro" id="roBanner" hidden>👀 Read-only coach view. Nothing you tap here changes the tracker.</div>
+<div class="sb" id="syncBanner" role="status" hidden><span id="sbText"></span><button id="sbGo">Fix</button><button class="sbx" id="sbX" aria-label="Hide until next visit">×</button></div>
 <header class="band"><div class="wrap hero">
   <div>
     <h1>20 Locked-In Weeks</h1>
     <div class="big" id="count">0<span style="font-size:.45em;opacity:.8"> / 20</span></div>
     <div class="sub" id="sub">tokens earned</div>
+    <div class="syncline" id="syncLine" aria-live="polite"></div>
     <div class="gongs">
       <p>Hit 1,800? Ring the gong.</p>
       <div class="gstats" aria-live="polite"><span class="gcount" id="gongCount">🔔 0 days rung</span><span class="gcount" id="streak">🔥 0-day streak</span></div>
@@ -260,6 +267,24 @@ function setReadOnly(on){readOnly=!!on;try{on?localStorage.setItem(VIEWER,'1'):l
   if(readOnly&&location.hash==='#urge'){history.replaceState(null,'',location.pathname+location.search);dispatchEvent(new HashChangeEvent('hashchange'))}
   render()}
 
+// Sync status, reported by sync.js through app.setSyncState(). Healthy: a quiet line in the header.
+// Anything that means "this device isn't syncing" gets a banner at the top, so it can't go unnoticed.
+//   kind: 'ok' | 'busy' | 'pending' | 'off' (no passphrase) | 'asking' (waiting for a choice) | 'problem' | 'unavailable'
+let syncState={kind:'starting',text:''},sbHidden=false;
+const SB={off:['This device isn’t syncing.','Connect'],asking:['Sync is waiting for you to choose which copy to keep.','Choose'],
+  problem:['Sync isn’t working right now.','See why'],unavailable:['Sync couldn’t load (offline?). Changes are saved on this device.','Details']};
+function setSyncState(st){syncState=st;renderSync()}
+function renderSync(){
+  const k=syncState.kind,b=document.getElementById('syncBanner'),line=document.getElementById('syncLine');
+  const show=!readOnly&&!sbHidden&&SB[k];
+  b.hidden=!show;
+  if(show){document.getElementById('sbText').textContent=SB[k][0];document.getElementById('sbGo').textContent=SB[k][1]}
+  line.textContent=readOnly?'':k==='ok'?`✓ ${syncState.text}`:k==='busy'?'Syncing…':k==='pending'?'Changes waiting to sync':'';
+}
+document.getElementById('sbGo').addEventListener('click',()=>{const t=document.querySelector('.sync');if(t.scrollIntoView)t.scrollIntoView({behavior:'smooth',block:'center'});
+  const f=document.getElementById('pass');if(syncState.kind==='off'&&f&&!f.closest('[hidden]'))setTimeout(()=>f.focus({preventScroll:true}),400)});
+document.getElementById('sbX').addEventListener('click',()=>{sbHidden=true;renderSync()});
+
 function chip(label,on,i,grp,sub){return `<button class="chip" aria-pressed="${on}" data-g="${grp}" data-i="${i}">${esc(label)}${sub?`<small>${esc(sub)}</small>`:''}</button>`}
 
 function render(){
@@ -303,6 +328,7 @@ function render(){
   document.getElementById('roBanner').hidden=!readOnly;
   for(const el of document.querySelectorAll('.chip,#pToken,#pDrop,#need,#start,#doRestore'))el.disabled=readOnly;
   document.getElementById('note').readOnly=readOnly;
+  renderSync();
   for(const b of document.querySelectorAll('.gongb')){const d=addD(new Date(),-b.dataset.ago),x=S.weeks[iso(monday(d))],on=!!(x&&x.d[(d.getDay()+6)%7]);
     b.classList.toggle('done',on);b.textContent=`${on?'✓ ':''}${b.dataset.ago==='1'?'Yesterday':'Today'} · ${fmt(d,{weekday:'short'})} ${d.getDate()}`;
     b.setAttribute('aria-label',`${b.dataset.ago==='1'?'Yesterday':'Today'}, ${fmt(d,{weekday:'long',month:'long',day:'numeric'})}: ${on?'logged at 1,800. Ring the gong again':'log a day at 1,800 and ring the gong'}`)}
@@ -393,14 +419,15 @@ document.getElementById('doRestore').addEventListener('click',()=>{if(readOnly)r
 const app={
   getState:()=>S,
   replaceState(next){S=next;S.urges=S.urges||{};S.foods=S.foods||{};S.saved=S.saved||{};save();render()},
-  fresh, save, render, changed, hasUserData, getPending, setPending, setReadOnly, isReadOnly:()=>readOnly,
+  fresh, save, render, changed, hasUserData, getPending, setPending, setReadOnly, isReadOnly:()=>readOnly, setSyncState,
   onChange(){}
 };
 render();
 if(window.initUrge)window.initUrge(app);
 // Sync is optional: if sync.js can't load (offline, file://), the tracker still works.
 import('./sync.js').then(m=>m.start(app)).catch(err=>{console.warn('Sync unavailable:',err);
-  document.getElementById('syncMsg').textContent='Sync couldn’t load right now (offline?). Your data is still saved on this device.'});
+  document.getElementById('syncMsg').textContent='Sync couldn’t load right now (offline?). Your data is still saved on this device.';
+  setSyncState({kind:'unavailable',text:''})});
 }
 </script>
 </body>

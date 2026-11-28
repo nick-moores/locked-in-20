@@ -19,7 +19,7 @@ Data always lives in the browser's localStorage. When a device is connected with
 | Local storage | `localStorage` | Zero setup, works offline, and keeps the tracker fully usable without sync. It's always the copy the screen reads from. |
 | Sync server | One Vercel Function, `api/data.js`, CommonJS with no npm packages | The only server code needed is "check the passphrase, read or write the data". A database-plus-auth service like Supabase was considered and dropped: one user doesn't need accounts or sign-in emails. |
 | Sync storage | Upstash Redis via the Vercel Marketplace, called over its REST API with plain `fetch` | A tiny key–value store fits one user's data, a hash of weeks plus a settings string. It's set up inside Vercel, which also adds its connection details as environment variables. **Swap cost:** only `redis()` and the commands in `api/data.js` change. The browser side doesn't know what storage is behind `/api/data`. |
-| Access control | One passphrase in the `SYNC_PASSPHRASE` environment variable, sent by the browser on every request | Simplest lock for a single user: no accounts, no email. The trade-off is that anyone who has the passphrase has full access, so make it long. |
+| Access control | One passphrase in the `SYNC_PASSPHRASE` environment variable, sent by the browser on every request, plus an optional read-only `SYNC_VIEW_PASSPHRASE` (for a coach) | Simplest lock for a single user: no accounts, no email. Anyone with the main passphrase has full access, so make it long. The view passphrase can load but never save, and it never receives urge-session notes. |
 | Celebration | `gong.js`: Web Audio API for a synthesized gong, plus a CSS-animated overlay | The browser can make the sound itself, so there are no audio files or packages. A recorded gong sample would sound more real, but it adds a file to load, and sound loaded on demand can lag on phones. **Swap cost:** none. Anything that provides `window.ringGong({title, detail})` can replace it. |
 | Urge surfing | `urge.js`: plain JS screens drawn into one full-screen overlay, opened by the `#urge` address | It's a linear 5-minute flow, so a `screen` variable and one `html()` switch is all the routing it needs, and there's no router library. Using `#urge` (not a separate page) means it shares `S`, sync and the gong, and the link can be saved to your home screen. **Swap cost:** low. Its data is plain objects in `S.urges`. |
 | Hosting | Vercel project `locked-in-20`: framework "Other", no build, output `.` | Static files plus the `api/` function. Pushes to `main` deploy to production, and other branches get preview URLs. |
@@ -97,6 +97,8 @@ Sync also runs on page load, when the app comes back into view, when the device 
 
 **Restore from backup** checks and cleans every week, stamps them all as the newest edits, and sets pending to `"*"`. The next sync sends `replace: true`, which swaps the whole synced copy in one Redis transaction.
 
+**Read-only (coach) connection:** connecting with `SYNC_VIEW_PASSPHRASE` makes `GET` return `role: "viewer"`, with urge notes blanked. `sync()` then always replaces local data with the server copy and never pushes. Edits on that browser reset on the next sync, and the server refuses any `POST` with 403. **Disconnect this device** on a viewer browser also wipes your data from it.
+
 **Not connected or offline:** steps 1–3 work the same, and pending keeps growing until the next successful sync. If `sync.js` can't load, the panel says so and the tracker keeps working.
 
 ## 3. The Load-Bearing Files
@@ -122,6 +124,7 @@ Sync also runs on page load, when the app comes back into view, when the device 
 | Change the default Drop cloth weeks or default N | `index.html`: `fresh()`, and `fromServer()` in `sync.js` |
 | Change the sync panel's wording or buttons | Markup is in `index.html` (`.sync` section). Behaviour is in `sync.js`: `showStatus()` and the handlers. |
 | Change how conflicts are settled | `sync.js`: `merge()` and the first-connect branch in `sync()`, plus the `newer` filter in `api/data.js` |
+| Give someone read-only access, or revoke it | Vercel → Settings → Environment Variables → `SYNC_VIEW_PASSPHRASE`: add or change it, or delete it to revoke, then redeploy. What a viewer sees is controlled by the `who === 'viewer'` lines in `api/data.js`. |
 | Change the passphrase | Vercel → project → Settings → Environment Variables → `SYNC_PASSPHRASE`, then redeploy. Each device will ask for the new one. |
 | Move storage somewhere else | `api/data.js`: `redis()` and the GET/POST branches. Keep the same JSON in and out, and nothing else changes. |
 | Change the gong sound, animation or overlay look | `gong.js`: `playGong()` for the sound (`base` sets the pitch, `partials` the tone), and `CSS` / `SVG` for the visuals |
@@ -134,6 +137,7 @@ Sync also runs on page load, when the app comes back into view, when the device 
 
 ## Fragile spots
 
+- **The read-only key hides urge notes, not week notes.** If a week note is private, it's visible to anyone with the view passphrase.
 - **The passphrase is the only lock.** Anyone who has it can read and overwrite your tracker. Wrong guesses are slowed by half a second each, but there's no lockout, so make the passphrase long. It's stored in plain text in each connected browser's localStorage.
 - **Newest edit wins, by each device's clock.** If one device's clock is badly off, its edits can wrongly win or lose. The server compares and then writes in two steps, so two devices saving the same week in the same instant could still overwrite each other. That's fine for one person.
 - **The gong is silent if the iPhone's ring/silent switch is on.** Web Audio follows the switch, and iPhones ignore the vibration request.

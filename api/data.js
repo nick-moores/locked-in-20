@@ -10,7 +10,9 @@
    u = when that item was last edited (ms). A save only overwrites an item if it is at least as new.
 
    Environment variables (Vercel project settings):
-     SYNC_PASSPHRASE                      the passphrase you type on each device
+     SYNC_PASSPHRASE                      the passphrase you type on each device (read and write)
+     SYNC_VIEW_PASSPHRASE                 optional read-only passphrase, e.g. for a coach: can load, never save,
+                                          and urge-session notes are left out of what it sees
      KV_REST_API_URL / KV_REST_API_TOKEN  added automatically when Upstash Redis is connected
                                           (UPSTASH_REDIS_REST_URL / _TOKEN also accepted) */
 const crypto = require('node:crypto');
@@ -18,6 +20,7 @@ const crypto = require('node:crypto');
 const REDIS_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const REDIS_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
 const PASSPHRASE = process.env.SYNC_PASSPHRASE;
+const VIEW_PASSPHRASE = process.env.SYNC_VIEW_PASSPHRASE;   // optional
 
 // Send several Redis commands in one request. path '/multi-exec' runs them as one all-or-nothing transaction.
 async function redis(commands, path = '/pipeline') {
@@ -34,12 +37,16 @@ async function redis(commands, path = '/pipeline') {
 
 // Compare hashes so the check takes the same time however much of the passphrase matches.
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
-function authorized(req) {
+// Returns 'owner', 'viewer' (read-only), or null. Both checks always run, so timing doesn't hint which one matched.
+function role(req) {
   const h = req.headers.authorization || '';
-  if (!h.startsWith('Bearer ')) return false;
+  if (!h.startsWith('Bearer ')) return null;
   let given;
-  try { given = decodeURIComponent(h.slice(7)); } catch { return false; }
-  return given.length > 0 && crypto.timingSafeEqual(sha(given), sha(PASSPHRASE));
+  try { given = decodeURIComponent(h.slice(7)); } catch { return null; }
+  if (!given) return null;
+  const owner = crypto.timingSafeEqual(sha(given), sha(PASSPHRASE));
+  const viewer = !!VIEW_PASSPHRASE && VIEW_PASSPHRASE !== PASSPHRASE && crypto.timingSafeEqual(sha(given), sha(VIEW_PASSPHRASE));
+  return owner ? 'owner' : viewer ? 'viewer' : null;
 }
 
 // Never store anything that isn't the tracker's shape.
@@ -66,17 +73,20 @@ const parse = s => { try { return JSON.parse(s); } catch { return null; } };
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (!REDIS_URL || !REDIS_TOKEN || !PASSPHRASE) return res.status(500).json({ error: 'Sync isn’t configured on the server yet.' });
-  if (!authorized(req)) {
+  const who = role(req);
+  if (!who) {
     await new Promise(r => setTimeout(r, 500));   // slow down guessing
     return res.status(401).json({ error: 'Wrong passphrase.' });
   }
+  if (who === 'viewer' && req.method !== 'GET') return res.status(403).json({ error: 'This passphrase is read-only.' });
   try {
     if (req.method === 'GET') {
       const [flat, settings, flatU] = await redis([['HGETALL', 'weeks'], ['GET', 'settings'], ['HGETALL', 'urges']]);
       const weeks = {}, urges = {};
       for (let i = 0; i < (flat || []).length; i += 2) { const w = parse(flat[i + 1]); if (w) weeks[flat[i]] = w; }
       for (let i = 0; i < (flatU || []).length; i += 2) { const x = parse(flatU[i + 1]); if (x) urges[flatU[i]] = x; }
-      return res.status(200).json({ weeks, urges, settings: parse(settings) });
+      if (who === 'viewer') for (const x of Object.values(urges)) x.note = '';   // urge notes stay private
+      return res.status(200).json({ role: who, weeks, urges, settings: parse(settings) });
     }
 
     if (req.method === 'POST') {

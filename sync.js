@@ -13,6 +13,7 @@ const $ = id => document.getElementById(id);
 export function start(app) {
   let pass = localStorage.getItem(PASS) || '';
   let busy = false, again = false, asking = false, lastSynced = null, problem = '', timer = null;
+  let viewer = false;   // true when connected with the read-only passphrase (SYNC_VIEW_PASSPHRASE)
 
   // ---------- Server ----------
   async function api(method, body) {
@@ -38,7 +39,7 @@ export function start(app) {
   function showStatus() {
     if (asking) return show('conflictBox', 'Connected.');
     if (!pass) return show('passForm', problem || 'Enter your sync passphrase to keep this device in sync with your others.');
-    let t = 'Connected. ';
+    let t = viewer ? 'Read-only view of the synced tracker. Anything you change here isn’t saved and resets on the next sync. ' : 'Connected. ';
     if (busy) t += 'Syncing…';
     else if (problem) t += problem;
     else if (app.getPending().length) t += 'Changes waiting to sync.';
@@ -62,7 +63,9 @@ export function start(app) {
   });
   $('syncNow').addEventListener('click', () => sync());
   $('disconnect').addEventListener('click', () => {
-    // Local data stays on this device. Reconnecting later picks up where it left off.
+    // Owner: local data stays on this device, and reconnecting picks up where it left off.
+    // Viewer: the read-only copy is someone else's data, so it's cleared from this browser.
+    if (viewer) { app.replaceState(app.fresh()); app.setPending([]); localStorage.removeItem(LINKED); viewer = false; }
     pass = ''; localStorage.removeItem(PASS); problem = ''; showStatus();
   });
   $('useServer').addEventListener('click', async () => {
@@ -88,6 +91,13 @@ export function start(app) {
     busy = true; problem = ''; showStatus();
     try {
       const remote = await api('GET');
+      viewer = remote.role === 'viewer';
+      if (viewer) {
+        // Read-only: always show exactly what's on the server, and never send anything back.
+        app.replaceState(fromServer(remote)); app.setPending([]);
+        lastSynced = new Date();
+        return;
+      }
       const remoteEmpty = !Object.keys(remote.weeks).length && !Object.keys(remote.urges || {}).length && !remote.settings;
       if (localStorage.getItem(LINKED) !== '1') {
         // First sync on this device.

@@ -75,6 +75,21 @@ input[type=password]{width:min(100%,320px)}
 .gongb.done{background:var(--chalk);color:var(--redk)}
 header button:focus-visible{outline-color:var(--chalk)}
 .urgeb{margin-top:12px;min-height:52px;padding:0 20px;border-radius:12px;border:0;background:#151312;color:var(--chalk);font-weight:800;font-size:17px;cursor:pointer}
+.ro{position:sticky;top:0;z-index:30;background:#151312;color:var(--chalk);text-align:center;font-weight:700;font-size:15px;padding:10px 16px}
+[data-readonly] .gongs p,[data-readonly] .gongs .row,[data-readonly] #urgeBtn,[data-readonly] #showRestore,[data-readonly] #restoreBox{display:none}
+.chip:disabled,.seg button:disabled{cursor:default}
+.fhead{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:6px}
+.fhead strong{font-size:17px}
+.fbar{height:12px;border-radius:99px;background:var(--bg);overflow:hidden;margin:12px 0 6px}
+.fbar span{display:block;height:100%;background:var(--ok);border-radius:99px}
+.fbar.over span{background:var(--red)}
+.ftot{font-weight:700}.fmac{color:var(--mute);font-size:14px}
+.flist{list-style:none;padding:0;margin:12px 0 0}
+.flist li{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.flist .fn{flex:1}.flist .fn small{display:block;color:var(--mute);font-size:13px}
+.flist .fc{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fdel{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--mute);font-size:18px;cursor:pointer;flex:none}
+[data-readonly] .fdel{display:none}
 .btn{min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font-weight:700;cursor:pointer}
 .note{color:var(--mute);font-size:14px}
 .scroll{overflow-x:auto}
@@ -82,6 +97,7 @@ header button:focus-visible{outline-color:var(--chalk)}
 </style>
 </head>
 <body>
+<div class="ro" id="roBanner" hidden>👀 Read-only coach view. Nothing you tap here changes the tracker.</div>
 <header class="band"><div class="wrap hero">
   <div>
     <h1>20 Locked-In Weeks</h1>
@@ -118,6 +134,16 @@ header button:focus-visible{outline-color:var(--chalk)}
     <div class="status" id="status"></div>
     <h3>Notes</h3>
     <textarea id="note" placeholder="Travel, how the runs felt, anything worth remembering"></textarea>
+  </section>
+
+  <section class="card" aria-labelledby="foodh">
+    <h2 id="foodh">Food log</h2>
+    <div class="fhead">
+      <button class="iconb" id="fPrev" aria-label="Previous day">‹</button>
+      <strong id="fDay">Today</strong>
+      <button class="iconb" id="fNext" aria-label="Next day">›</button>
+    </div>
+    <div id="fBody"></div>
   </section>
 
   <section class="card" id="waves" aria-labelledby="wavesh"><h2 id="wavesh">Waves surfed</h2></section>
@@ -191,11 +217,13 @@ const fmt=(d,o)=>d.toLocaleDateString('en-US',o||{month:'short',day:'numeric'});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let S;
-function fresh(){const w={};let d=parse('2026-11-30');while(d<parse('2027-01-04')){w[iso(d)]={plan:'drop',s:Array(7).fill(false),d:Array(7).fill(false),note:''};d=addD(d,7)}return{need:6,start:'2026-11-30',weeks:w,urges:{}}}
+function fresh(){const w={};let d=parse('2026-11-30');while(d<parse('2027-01-04')){w[iso(d)]={plan:'drop',s:Array(7).fill(false),d:Array(7).fill(false),note:''};d=addD(d,7)}return{need:6,start:'2026-11-30',weeks:w,urges:{},foods:{}}}
 function load(){try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&p.weeks)return p}}catch(e){}return fresh()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 S=load();
 S.urges=S.urges||{};   // urge-surfing sessions (urge.js); older saves don't have this
+S.foods=S.foods||{};   // food entries, usually logged through Claude (tracker-mcp); {date,t,name,cal,p,c,f,meal,deleted,u}
+const TARGET=1800;     // daily calorie target shown in the food log
 
 // Pending = keys changed on this device but not yet confirmed by the server: week keys, 'settings',
 // or '*' (replace the whole account with this device). Kept here, not in sync.js, so edits made
@@ -204,9 +232,9 @@ function getPending(){try{return JSON.parse(localStorage.getItem(PENDING))||[]}c
 function setPending(p){try{localStorage.setItem(PENDING,JSON.stringify([...new Set(p)]))}catch(e){}}
 // Call after every edit. k = a week key ('2026-11-30') or 'settings'. u = when it was last edited (ms).
 // Keys: a week ('2026-11-30'), 'settings', or an urge session ('urge:<id>').
-function changed(k){if(k==='settings')S.u=Date.now();else if(k.startsWith('urge:'))S.urges[k.slice(5)].u=Date.now();else wk(k).u=Date.now();save();setPending([...getPending(),k]);app.onChange()}
+function changed(k){if(k==='settings')S.u=Date.now();else if(k.startsWith('urge:'))S.urges[k.slice(5)].u=Date.now();else if(k.startsWith('food:'))S.foods[k.slice(5)].u=Date.now();else wk(k).u=Date.now();save();setPending([...getPending(),k]);app.onChange()}
 // True if this device holds anything beyond the starting defaults.
-function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start||Object.keys(S.urges||{}).length)return true;
+function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start||Object.keys(S.urges||{}).length||Object.keys(S.foods||{}).length)return true;
   return Object.entries(S.weeks).some(([k,w])=>w.note||w.s.some(Boolean)||w.d.some(Boolean)||(w.plan||null)!==((f.weeks[k]||{}).plan||null))}
 
 const wk=k=>S.weeks[k]||(S.weeks[k]={plan:null,s:Array(7).fill(false),d:Array(7).fill(false),note:''});
@@ -223,6 +251,13 @@ function tokenMap(){const m={};let n=0;for(const k of weekKeys()){const w=S.week
 
 let cur=(()=>{const now=monday(new Date()),st=monday(parse(S.start));return iso(now<st?st:now)})();
 let lastCount=null;
+// Read-only (coach) mode: sync.js turns it on when connected with the view passphrase. Remembered so it applies
+// immediately on the next visit, before sync has loaded. Controls are disabled in render(); handlers also refuse.
+const VIEWER='locked-in-20-viewer';
+let readOnly=localStorage.getItem(VIEWER)==='1';
+function setReadOnly(on){readOnly=!!on;try{on?localStorage.setItem(VIEWER,'1'):localStorage.removeItem(VIEWER)}catch(e){}
+  if(readOnly&&location.hash==='#urge'){history.replaceState(null,'',location.pathname+location.search);dispatchEvent(new HashChangeEvent('hashchange'))}
+  render()}
 
 function chip(label,on,i,grp,sub){return `<button class="chip" aria-pressed="${on}" data-g="${grp}" data-i="${i}">${esc(label)}${sub?`<small>${esc(sub)}</small>`:''}</button>`}
 
@@ -261,7 +296,12 @@ function render(){
   const hit=d=>{const x=S.weeks[iso(monday(d))];return !!(x&&x.d[(d.getDay()+6)%7])};
   let day=new Date(),streak=0;if(!hit(day))day=addD(day,-1);while(hit(day)){streak++;day=addD(day,-1)}
   document.getElementById('streak').textContent=`🔥 ${streak}-day streak`;
+  renderFood();
   if(window.renderUrgeLog)window.renderUrgeLog(S);
+  document.documentElement.toggleAttribute('data-readonly',readOnly);
+  document.getElementById('roBanner').hidden=!readOnly;
+  for(const el of document.querySelectorAll('.chip,#pToken,#pDrop,#need,#start,#doRestore'))el.disabled=readOnly;
+  document.getElementById('note').readOnly=readOnly;
   for(const b of document.querySelectorAll('.gongb')){const d=addD(new Date(),-b.dataset.ago),x=S.weeks[iso(monday(d))],on=!!(x&&x.d[(d.getDay()+6)%7]);
     b.classList.toggle('done',on);b.textContent=`${on?'✓ ':''}${b.dataset.ago==='1'?'Yesterday':'Today'} · ${fmt(d,{weekday:'short'})} ${d.getDate()}`;
     b.setAttribute('aria-label',`${b.dataset.ago==='1'?'Yesterday':'Today'}, ${fmt(d,{weekday:'long',month:'long',day:'numeric'})}: ${on?'logged at 1,800. Ring the gong again':'log a day at 1,800 and ring the gong'}`)}
@@ -269,6 +309,7 @@ function render(){
 
 // The gong ritual (sound and overlay live in gong.js). Logging only ever adds a day; un-tick a day chip to remove one.
 function logDay(date){
+  if(readOnly)return;
   const k=iso(monday(date)),i=(date.getDay()+6)%7,w=wk(k),again=w.d[i];
   if(!again){w.d[i]=true;changed(k)}
   if(parse(k)>=monday(parse(S.start)))cur=k;
@@ -285,11 +326,29 @@ function celebrate(date,k,again){
   window.ringGong({title:again?'GONG! Again!':'GONG!',detail});
 }
 
-function setPlan(p){const w=wk(cur);w.plan=w.plan===p?null:p;changed(cur);render()}
+// Food log card: one day's entries (not deleted), totals vs TARGET. Entries mostly arrive from Claude via sync.
+let foodDay=iso(new Date());
+const fnum=x=>Math.round(x).toLocaleString('en-US');
+function dayFoods(date){return Object.entries(S.foods||{}).filter(([,x])=>x.date===date&&!x.deleted).sort((a,b)=>(a[1].t||0)-(b[1].t||0))}
+function renderFood(){
+  const d=parse(foodDay),today=iso(new Date()),list=dayFoods(foodDay);
+  document.getElementById('fDay').textContent=(foodDay===today?'Today · ':foodDay===iso(addD(new Date(),-1))?'Yesterday · ':'')+fmt(d,{weekday:'short',month:'short',day:'numeric'});
+  const tot=list.reduce((t,[,x])=>({cal:t.cal+(x.cal||0),p:t.p+(x.p||0),c:t.c+(x.c||0),f:t.f+(x.f||0)}),{cal:0,p:0,c:0,f:0});
+  const pct=Math.min(100,tot.cal/TARGET*100),left=TARGET-tot.cal;
+  document.getElementById('fBody').innerHTML=!list.length
+    ?`<p class="note" style="margin-top:12px">Nothing logged for this day. Tell Claude what you ate, like “2 eggs and toast for breakfast”, and it shows up here.</p>`
+    :`<div class="fbar${left<0?' over':''}" role="img" aria-label="${fnum(tot.cal)} of ${fnum(TARGET)} calories"><span style="width:${pct}%"></span></div>
+      <div class="ftot">${fnum(tot.cal)} of ${fnum(TARGET)} cal · ${left>=0?fnum(left)+' left':fnum(-left)+' over'}</div>
+      <div class="fmac">Protein ${fnum(tot.p)} g · Carbs ${fnum(tot.c)} g · Fat ${fnum(tot.f)} g</div>
+      <ul class="flist">${list.map(([id,x])=>`<li><div class="fn">${esc(x.name)}<small>${[x.meal?x.meal[0].toUpperCase()+x.meal.slice(1):'',x.p!=null?`P ${fnum(x.p)}`:'',x.c!=null?`C ${fnum(x.c)}`:'',x.f!=null?`F ${fnum(x.f)}`:'',x.src?'USDA':''].filter(Boolean).join(' · ')}</small></div>
+        <span class="fc">${fnum(x.cal)}</span><button class="fdel" data-id="${id}" aria-label="Delete ${esc(x.name)}">×</button></li>`).join('')}</ul>`;
+}
+
+function setPlan(p){if(readOnly)return;const w=wk(cur);w.plan=w.plan===p?null:p;changed(cur);render()}
 document.getElementById('pToken').addEventListener('click',()=>setPlan('token'));
 document.getElementById('pDrop').addEventListener('click',()=>setPlan('drop'));
 document.querySelector('main').addEventListener('click',e=>{
-  const b=e.target.closest('.chip');if(b){const w=wk(cur),i=+b.dataset.i;const arr=b.dataset.g==='s'?w.s:w.d;arr[i]=!arr[i];changed(cur);render();
+  const b=e.target.closest('.chip');if(b){if(readOnly)return;const w=wk(cur),i=+b.dataset.i;const arr=b.dataset.g==='s'?w.s:w.d;arr[i]=!arr[i];changed(cur);render();
     if(b.dataset.g==='d'&&arr[i])celebrate(addD(parse(cur),i),cur,false);return}
   const r=e.target.closest('tr[data-k]');if(r){cur=r.dataset.k;render();window.scrollTo({top:0,behavior:'smooth'})}
 });
@@ -298,15 +357,19 @@ document.querySelector('.gongs').addEventListener('click',e=>{const g=e.target.c
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')render()});
 document.getElementById('urgeBtn').addEventListener('click',()=>{location.hash='urge'});   // urge.js opens on #urge   // keeps Today/Yesterday right after midnight
 document.getElementById('next').addEventListener('click',()=>{cur=iso(addD(parse(cur),7));render()});
-document.getElementById('note').addEventListener('input',e=>{wk(cur).note=e.target.value;changed(cur)});
+document.getElementById('fPrev').addEventListener('click',()=>{foodDay=iso(addD(parse(foodDay),-1));render()});
+document.getElementById('fNext').addEventListener('click',()=>{foodDay=iso(addD(parse(foodDay),1));render()});
+document.getElementById('fBody').addEventListener('click',e=>{const b=e.target.closest('.fdel');if(!b||readOnly)return;
+  const x=S.foods[b.dataset.id];if(!x)return;x.deleted=true;changed('food:'+b.dataset.id);render()});
+document.getElementById('note').addEventListener('input',e=>{if(readOnly)return;wk(cur).note=e.target.value;changed(cur)});
 document.getElementById('note').addEventListener('blur',render);
-document.getElementById('need').addEventListener('change',e=>{const v=Math.min(7,Math.max(1,parseInt(e.target.value,10)||6));S.need=v;changed('settings');render()});
-document.getElementById('start').addEventListener('change',e=>{if(e.target.value){S.start=iso(monday(parse(e.target.value)));if(parse(cur)<parse(S.start))cur=S.start;changed('settings');render()}});
+document.getElementById('need').addEventListener('change',e=>{if(readOnly)return render();const v=Math.min(7,Math.max(1,parseInt(e.target.value,10)||6));S.need=v;changed('settings');render()});
+document.getElementById('start').addEventListener('change',e=>{if(readOnly)return render();if(e.target.value){S.start=iso(monday(parse(e.target.value)));if(parse(cur)<parse(S.start))cur=S.start;changed('settings');render()}});
 const msg=t=>{const m=document.getElementById('msg');m.textContent=t;setTimeout(()=>{if(m.textContent===t)m.textContent=''},4000)};
 document.getElementById('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(S));msg('Backup copied. Paste it somewhere safe.')}catch(e){msg('Copy was blocked here. Try on your own site.')}});
 document.getElementById('showRestore').addEventListener('click',()=>{const b=document.getElementById('restoreBox');b.hidden=!b.hidden});
 document.getElementById('restoreFile').addEventListener('change',async e=>{const f=e.target.files[0];if(f)document.getElementById('restoreTxt').value=await f.text()});
-document.getElementById('doRestore').addEventListener('click',()=>{try{const p=JSON.parse(document.getElementById('restoreTxt').value);if(!p||typeof p.weeks!=='object')throw 0;
+document.getElementById('doRestore').addEventListener('click',()=>{if(readOnly)return;try{const p=JSON.parse(document.getElementById('restoreTxt').value);if(!p||typeof p.weeks!=='object')throw 0;
   // Normalize every week so a hand-edited or older backup can't break render(), and stamp it as the newest edit.
   const now=Date.now(),weeks={};
   for(const [k,w] of Object.entries(p.weeks)){if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||!w)continue;
@@ -315,14 +378,18 @@ document.getElementById('doRestore').addEventListener('click',()=>{try{const p=J
   for(const [id,x] of Object.entries(p.urges||{})){if(!/^[a-z0-9]{4,40}$/.test(id)||!x||!+x.t)continue;
     urges[id]={t:+x.t,strength:lvl(x.strength),trigger:['habit','feeling','now','unsure','hungry'].includes(x.trigger)?x.trigger:null,feeling:x.feeling?String(x.feeling).slice(0,40):null,
       note:String(x.note||'').slice(0,2000),after:lvl(x.after),choice:['pass','planned','bed','eat'].includes(x.choice)?x.choice:null,surfed:!!x.surfed,u:now}}
-  S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,urges,u:now};
+  const foods={},n=(x,m)=>{const v=Number(x);return Number.isFinite(v)&&v>=0?Math.min(v,m):null};
+  for(const [id,x] of Object.entries(p.foods||{})){if(!/^[a-z0-9]{4,40}$/.test(id)||!x||!/^\d{4}-\d{2}-\d{2}$/.test(x.date)||!String(x.name||'').trim())continue;
+    foods[id]={date:x.date,t:+x.t||0,name:String(x.name).trim().slice(0,120),cal:Math.round(n(x.cal,10000)||0),p:n(x.p,1000),c:n(x.c,1000),f:n(x.f,1000),
+      meal:['breakfast','lunch','dinner','snack'].includes(x.meal)?x.meal:null,src:/^usda:\d{1,10}$/.test(x.src||'')?x.src:null,deleted:!!x.deleted,u:now}}
+  S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,urges,foods,u:now};
   save();setPending(['*']);app.onChange();document.getElementById('restoreBox').hidden=true;render();msg('Backup restored.')}catch(e){msg('That doesn’t look like a backup from this tracker.')}});
 
 // The only door between this file and sync.js. sync.js replaces onChange with its own scheduler.
 const app={
   getState:()=>S,
-  replaceState(next){S=next;S.urges=S.urges||{};save();render()},
-  fresh, save, render, changed, hasUserData, getPending, setPending,
+  replaceState(next){S=next;S.urges=S.urges||{};S.foods=S.foods||{};save();render()},
+  fresh, save, render, changed, hasUserData, getPending, setPending, setReadOnly, isReadOnly:()=>readOnly,
   onChange(){}
 };
 render();

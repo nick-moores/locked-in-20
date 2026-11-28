@@ -1,12 +1,18 @@
 # Architecture
 
-20 Locked-In Weeks is a single-user static site with no build step:
+20 Locked-In Weeks is a single-user tracker. The page is plain files with no build step. A few Vercel Functions sit behind it:
 
-- `index.html`: the tracker.
+- `index.html`: the tracker page.
 - `sync.js`: optional sync in the browser.
 - `gong.js`: the "ring the gong" celebration when you log a day at 1,800.
 - `urge.js`: the 5-minute urge-surfing tool (`#urge`) and the "Waves surfed" log.
-- `api/data.js`: one Vercel Function that stores the synced copy in Upstash Redis.
+- `api/data.js`: the sync endpoint your devices use (passphrase-protected).
+- `api/mcp/[secret].js`: Claude's connector endpoint (MCP), mainly for logging food conversationally.
+- `lib/store.js`: the one place that reads and writes Upstash Redis, shared by both endpoints.
+- `lib/mcp.js`: Claude's tools and instructions.
+- `lib/usda.js`: food lookups in USDA FoodData Central.
+
+`package.json` exists only for the MCP endpoint's two packages. The page itself loads no npm code.
 
 Data always lives in the browser's localStorage. When a device is connected with the sync passphrase, it's also kept in step with every other connected device.
 
@@ -17,12 +23,14 @@ Data always lives in the browser's localStorage. When a device is connected with
 | UI | Plain HTML, CSS and vanilla JavaScript in `index.html` | The app is one screen. A framework would add a build step and dependencies just to redraw a handful of elements. The cost is that `render()` rebuilds the page's dynamic HTML on every click. That's instant at this size. |
 | State | One plain object `S`, saved as JSON | The whole dataset is a few KB. A state library solves problems this app doesn't have. |
 | Local storage | `localStorage` | Zero setup, works offline, and keeps the tracker fully usable without sync. It's always the copy the screen reads from. |
-| Sync server | One Vercel Function, `api/data.js`, CommonJS with no npm packages | The only server code needed is "check the passphrase, read or write the data". A database-plus-auth service like Supabase was considered and dropped: one user doesn't need accounts or sign-in emails. |
-| Sync storage | Upstash Redis via the Vercel Marketplace, called over its REST API with plain `fetch` | A tiny key–value store fits one user's data, a hash of weeks plus a settings string. It's set up inside Vercel, which also adds its connection details as environment variables. **Swap cost:** only `redis()` and the commands in `api/data.js` change. The browser side doesn't know what storage is behind `/api/data`. |
+| Sync server | `api/data.js` (a Vercel Function, ES module) on top of `lib/store.js` | The only server code needed is "check the passphrase, read or write the data". A database-plus-auth service like Supabase was considered and dropped: one user doesn't need accounts or sign-in emails. |
+| Sync storage | Upstash Redis via the Vercel Marketplace, called over its REST API with plain `fetch` | A tiny key–value store fits one user's data, a hash of weeks plus a settings string. It's set up inside Vercel, which also adds its connection details as environment variables. **Swap cost:** only `redis()` and the commands in `lib/store.js` change. The browser side doesn't know what storage is behind `/api/data`. |
 | Access control | One passphrase in the `SYNC_PASSPHRASE` environment variable, sent by the browser on every request, plus an optional read-only `SYNC_VIEW_PASSPHRASE` (for a coach) | Simplest lock for a single user: no accounts, no email. Anyone with the main passphrase has full access, so make it long. The view passphrase can load but never save, and it never receives urge-session notes. |
 | Celebration | `gong.js`: Web Audio API for a synthesized gong, plus a CSS-animated overlay | The browser can make the sound itself, so there are no audio files or packages. A recorded gong sample would sound more real, but it adds a file to load, and sound loaded on demand can lag on phones. **Swap cost:** none. Anything that provides `window.ringGong({title, detail})` can replace it. |
 | Urge surfing | `urge.js`: plain JS screens drawn into one full-screen overlay, opened by the `#urge` address | It's a linear 5-minute flow, so a `screen` variable and one `html()` switch is all the routing it needs, and there's no router library. Using `#urge` (not a separate page) means it shares `S`, sync and the gong, and the link can be saved to your home screen. **Swap cost:** low. Its data is plain objects in `S.urges`. |
-| Hosting | Vercel project `locked-in-20`: framework "Other", no build, output `.` | Static files plus the `api/` function. Pushes to `main` deploy to production, and other branches get preview URLs. |
+| Claude connector (MCP) | `api/mcp/[secret].js` + `lib/mcp.js`, using `@modelcontextprotocol/sdk` and `zod` (the same pair as `ynab-mcp`) | It lets Claude log food and check days and weeks from any device. It lives in this repo and calls `lib/store.js` directly, so it uses the same validation and newest-edit-wins rules as your devices and needs **no copy of the sync passphrase**. A separate project calling `/api/data` was tried and dropped: one more repo, and one more copy of the passphrase. The cost is a `package.json` and an install step on deploy. The URL secret (`MCP_SECRET`) is the connector's only key. |
+| Food numbers | USDA FoodData Central via `lib/usda.js` (free api.data.gov key, plain `fetch`) | Real calories and macros per 100 g, plus portions ("1 egg" = 55 g), for everyday foods and branded products, with no IP restrictions. **Skipped:** FatSecret, whose free tier only allows whitelisted fixed IPs, which Vercel can't provide. You've applied for its Premier Free tier, which allows IP ranges. Claude estimating everything was the other fallback, and it's still what happens when there's no match or no key. **Swap cost:** `lib/usda.js` only. Its output shape (`per_100g`, `portions`) is what `lib/mcp.js` uses. |
+| Hosting | Vercel project `locked-in-20-lfg` (serves locked-in-20.vercel.app): framework "Other", no build command, default install (for the MCP packages), output `.` | Static files plus the `api/` functions. Pushes to `main` deploy to production, and other branches get preview URLs. |
 
 ## 2. End-to-End Data Flow
 
@@ -49,6 +57,15 @@ Data always lives in the browser's localStorage. When a device is connected with
       surfed: true,                                  // stayed for the full 5 minutes
       u: 1764392700000
     }
+  },
+  foods: {                                           // food entries, keyed by a random id
+    "k3j9a0bq1x2y": {
+      date: "2026-11-28", t: 1764350000000,         // the day it counts toward, and when it was logged
+      name: "2 large eggs, scrambled", cal: 180, p: 12, c: 1, f: 14,   // p/c/f in grams, or null
+      meal: "breakfast" | "lunch" | "dinner" | "snack" | null,
+      deleted: false,                                // true = removed (kept so the deletion syncs)
+      u: 1764350000000
+    }
   }
 }
 ```
@@ -56,10 +73,11 @@ Data always lives in the browser's localStorage. When a device is connected with
 **On the server (Redis):**
 - Hash `weeks`: each field is a week key, and its value is that week as JSON, including `u`.
 - Hash `urges`: each field is a session id, and its value is that session as JSON, including `u`.
+- Hash `foods`: each field is an entry id, and its value is that entry as JSON, including `u` and `deleted`.
 - String `settings`: `{need, start, u}`.
 
 **Other localStorage keys:**
-- `locked-in-20-pending`: what changed here and hasn't reached the server yet. It holds week keys, `"urge:<id>"`, `"settings"`, or `"*"`, meaning "replace the synced copy with this device". It's written by `index.html`, so offline edits are remembered even if `sync.js` never loads.
+- `locked-in-20-pending`: what changed here and hasn't reached the server yet. It holds week keys, `"urge:<id>"`, `"food:<id>"`, `"settings"`, or `"*"`, meaning "replace the synced copy with this device". It's written by `index.html`, so offline edits are remembered even if `sync.js` never loads.
 - `locked-in-20-pass`: the passphrase, saved after the server accepts it.
 - `locked-in-20-linked`: `"1"` once this device has been reconciled with the synced copy.
 
@@ -95,9 +113,17 @@ Sync also runs on page load, when the app comes back into view, when the device 
 6. Closing before making a choice pauses the timer, so a wave you walked away from doesn't ring. Reopening within the 5 minutes resumes it; otherwise you get a fresh start.
 7. `render()` calls `window.renderUrgeLog(S)`, which draws the **Waves surfed** card: totals, the most common trigger, and the last 10 sessions.
 
+**Logging food through Claude** ("had 2 scrambled eggs"):
+1. Claude calls `search_foods` (`lib/usda.js` → USDA) and picks the closest match, for example "Egg, whole, cooked, scrambled", fdc_id 172187, 149 kcal per 100 g, "1 large = 61 g".
+2. It calls `log_food({ items: [{ fdc_id: 172187, grams: 122 }], meal: "breakfast" })` on `api/mcp/<secret>`.
+3. `lib/mcp.js` fetches that food (cached per warm instance) and has `forGrams()` work out 182 kcal and the macros, so Claude doesn't do the math. It saves the entry with `src: "usda:172187"` through `lib/store.js`, which validates it with `cleanFood()` into the `foods` hash.
+4. If there's no good match or no `USDA_API_KEY`, Claude logs `{ name, calories, … }` itself and says it's an estimate.
+
+Devices pull new entries on their next sync. Devices pull it on their next sync. `sync.js` treats `foods` and `urges` the same way, through its `ITEMS` table. `renderFood()` in `index.html` draws the Food log card for `foodDay` (today by default; ‹ › change it): the entries that aren't deleted, the total against `TARGET` (1,800), the macros, and a delete button. Deleting sets `deleted: true` and syncs it. Food never ticks a day on its own: days are still ticked by the gong, or by Claude's `mark_day_on_target` when you ask.
+
 **Restore from backup** checks and cleans every week, stamps them all as the newest edits, and sets pending to `"*"`. The next sync sends `replace: true`, which swaps the whole synced copy in one Redis transaction.
 
-**Read-only (coach) connection:** connecting with `SYNC_VIEW_PASSPHRASE` makes `GET` return `role: "viewer"`, with urge notes blanked. `sync()` then always replaces local data with the server copy and never pushes. Edits on that browser reset on the next sync, and the server refuses any `POST` with 403. **Disconnect this device** on a viewer browser also wipes your data from it.
+**Read-only (coach) connection:** connecting with `SYNC_VIEW_PASSPHRASE` makes `GET` return `role: "viewer"`, with urge notes blanked. `sync()` then always replaces local data with the server copy, never pushes, and calls `app.setReadOnly(true)`. In read-only mode, `index.html` shows the coach banner, hides the gong buttons, the urge button and restore, and disables the chips, plan buttons, settings and note. Its handlers also refuse to make changes, and `urge.js` won't open `#urge`. The mode is remembered in localStorage (`locked-in-20-viewer`), so it applies right away on the next visit. The server refuses any `POST` from the view passphrase with 403 regardless. **Disconnect this device** on a viewer browser wipes your data from it and unlocks it. If the view passphrase is revoked or changed, the next sync does the same.
 
 **Not connected or offline:** steps 1–3 work the same, and pending keeps growing until the next successful sync. If `sync.js` can't load, the panel says so and the tracker keeps working.
 
@@ -110,8 +136,12 @@ Sync also runs on page load, when the app comes back into view, when the device 
 | `index.html`: `render()` and the event listeners | Everything you see, and every way you can change `S`. |
 | `index.html`: `logDay()` / `celebrate()` | What the gong buttons and day chips log, and what the celebration says. |
 | `urge.js` | The urge-surfing flow and its coaching text, the timer, writing `S.urges`, and the Waves surfed card. |
+| `index.html`: `renderFood()` / `dayFoods()` | The Food log card. |
 | `sync.js` | The sync panel, the saved passphrase, and `sync()` → `merge()` / `push()`. The only browser code that talks to the server. |
-| `api/data.js` | Passphrase check, input cleaning, newest-edit-wins on write, and all Redis access. |
+| `api/data.js` | The devices' sync endpoint: passphrase and read-only-key checks, then `lib/store.js`. |
+| `lib/store.js` | All Redis access, the shape of every stored item (`clean*`), and newest-edit-wins on write. |
+| `lib/mcp.js` + `api/mcp/[secret].js` | Claude's eight tools and instructions, plus the URL-secret check. |
+| `lib/usda.js` | USDA search and detail calls, nutrients per 100 g, portions, `forGrams()`. |
 
 ## 4. Where to Touch What
 
@@ -123,7 +153,8 @@ Sync also runs on page load, when the app comes back into view, when the device 
 | Add or rename a session type | `index.html`: `LIFTS`, the `7` in `locked()`, the run chips in `render()`. Also `seven()` in `sync.js` and `api/data.js`. Old data is stored by position, so plan a migration. |
 | Change the default Drop cloth weeks or default N | `index.html`: `fresh()`, and `fromServer()` in `sync.js` |
 | Change the sync panel's wording or buttons | Markup is in `index.html` (`.sync` section). Behaviour is in `sync.js`: `showStatus()` and the handlers. |
-| Change how conflicts are settled | `sync.js`: `merge()` and the first-connect branch in `sync()`, plus the `newer` filter in `api/data.js` |
+| Change how conflicts are settled | `sync.js`: `merge()` and the first-connect branch in `sync()`, plus the `newer` filter in `write()` in `lib/store.js` |
+| Change what the coach view hides or locks | `index.html`: the `[data-readonly]` CSS rule, the disable loop at the end of `render()`, and `setReadOnly()` |
 | Give someone read-only access, or revoke it | Vercel → Settings → Environment Variables → `SYNC_VIEW_PASSPHRASE`: add or change it, or delete it to revoke, then redeploy. What a viewer sees is controlled by the `who === 'viewer'` lines in `api/data.js`. |
 | Change the passphrase | Vercel → project → Settings → Environment Variables → `SYNC_PASSPHRASE`, then redeploy. Each device will ask for the new one. |
 | Move storage somewhere else | `api/data.js`: `redis()` and the GET/POST branches. Keep the same JSON in and out, and nothing else changes. |
@@ -133,6 +164,13 @@ Sync also runs on page load, when the app comes back into view, when the device 
 | Change urge-surfing wording, triggers, feelings or tips | `urge.js`: `TRIGGERS`, `FEELINGS`, `COACHING` and `CHOICES` at the top. A new trigger or choice also needs its name added to `cleanUrge()` in `api/data.js` and to the restore cleanup in `index.html`. |
 | Change the urge timer length or night hours | `urge.js`: `SECONDS` and `isNight()` |
 | Change the Waves surfed card | `urge.js`: `renderLog()`, plus the `#waves` section in `index.html` |
+| Change the Food log card or the daily target shown | `index.html`: `renderFood()`, `TARGET`, the `.f*` CSS rules |
+| Add a field to food entries | `cleanFood()` in `lib/store.js`, the restore cleanup in `index.html`, `renderFood()`, and `log_food`/`update_food` in `lib/mcp.js` |
+| Change how Claude logs (prefer USDA, estimates, asking about portions) | `INSTRUCTIONS` in `lib/mcp.js` |
+| Add or change one of Claude's tools | the `tool(...)` calls in `lib/mcp.js` |
+| Change the food database or how its numbers are read | `lib/usda.js` (`per100()`, `portions()`) |
+| Change the connector URL secret | Vercel env `MCP_SECRET` (at least 32 characters, Sensitive), then update the URL in Claude |
+| Add another synced collection like `foods` | `COLLECTIONS` in `lib/store.js` and `ITEMS` in `sync.js` |
 | Change the backup format | `index.html`: the Copy backup and Restore handlers |
 
 ## Fragile spots
@@ -141,6 +179,12 @@ Sync also runs on page load, when the app comes back into view, when the device 
 - **The passphrase is the only lock.** Anyone who has it can read and overwrite your tracker. Wrong guesses are slowed by half a second each, but there's no lockout, so make the passphrase long. It's stored in plain text in each connected browser's localStorage.
 - **Newest edit wins, by each device's clock.** If one device's clock is badly off, its edits can wrongly win or lose. The server compares and then writes in two steps, so two devices saving the same week in the same instant could still overwrite each other. That's fine for one person.
 - **The gong is silent if the iPhone's ring/silent switch is on.** Web Audio follows the switch, and iPhones ignore the vibration request.
+- **The connector URL is the key.** Anyone with `…/api/mcp/<MCP_SECRET>` can read and write your tracker. Keep it only in Claude's connector settings, and change `MCP_SECRET` if it leaks.
+- **USDA matches can be wrong.** "Scrambled egg" has several entries, ranging from 131 to 212 kcal per 100 g. Claude picks one, and entries show "USDA" so you know where the numbers came from. Say "use the fast-food one" or give grams when it matters.
+- **The USDA key is rate-limited** (the demo key allows only 10 requests an hour; a personal key allows far more). When it hits the limit, Claude falls back to estimates.
+- **The page is served from the repo root**, so `lib/` and `package.json` are publicly readable. They contain no secrets (all secrets are environment variables), but don't put any there.
+- **Calorie numbers from Claude are estimates** unless they come from USDA or you give them. The Food log shows them as fact, so trust them only as far as the description you gave.
+- **Deleted foods stay in storage as tombstones.** They're tiny, but they never go away unless you restore a backup without them.
 - **Waves can't be deleted yet.** A mistaken session stays in the log. Deleting would need a "deleted" marker so sync doesn't bring it back from another device.
 - **The urge timer only runs while the page is open.** If the phone locks during a wave, the timer catches up when you come back, because it's based on the start time. But the gong rings only when the page is awake.
 - **Session slots are positions.** `s` is 7 booleans in order, locally and on the server. Changing the session list changes what old data means.

@@ -9,6 +9,9 @@
 const PASS = 'locked-in-20-pass';       // the passphrase, saved on this device after it's accepted
 const LINKED = 'locked-in-20-linked';   // '1' once this device's data has been reconciled with the synced copy
 const $ = id => document.getElementById(id);
+// Collections of id-keyed items besides weeks. Pending keys look like 'urge:<id>' / 'food:<id>'.
+const ITEMS = { urges: 'urge:', foods: 'food:' };
+const itemOf = k => { for (const [name, pre] of Object.entries(ITEMS)) if (k.startsWith(pre)) return [name, k.slice(pre.length)]; return null; };
 
 export function start(app) {
   let pass = localStorage.getItem(PASS) || '';
@@ -39,7 +42,7 @@ export function start(app) {
   function showStatus() {
     if (asking) return show('conflictBox', 'Connected.');
     if (!pass) return show('passForm', problem || 'Enter your sync passphrase to keep this device in sync with your others.');
-    let t = viewer ? 'Read-only view of the synced tracker. Anything you change here isn’t saved and resets on the next sync. ' : 'Connected. ';
+    let t = viewer ? 'Read-only view of the synced tracker. ' : 'Connected. ';
     if (busy) t += 'Syncing…';
     else if (problem) t += problem;
     else if (app.getPending().length) t += 'Changes waiting to sync.';
@@ -65,7 +68,7 @@ export function start(app) {
   $('disconnect').addEventListener('click', () => {
     // Owner: local data stays on this device, and reconnecting picks up where it left off.
     // Viewer: the read-only copy is someone else's data, so it's cleared from this browser.
-    if (viewer) { app.replaceState(app.fresh()); app.setPending([]); localStorage.removeItem(LINKED); viewer = false; }
+    if (viewer) { app.replaceState(app.fresh()); app.setPending([]); localStorage.removeItem(LINKED); viewer = false; app.setReadOnly(false); }
     pass = ''; localStorage.removeItem(PASS); problem = ''; showStatus();
   });
   $('useServer').addEventListener('click', async () => {
@@ -92,13 +95,14 @@ export function start(app) {
     try {
       const remote = await api('GET');
       viewer = remote.role === 'viewer';
+      if (viewer !== app.isReadOnly()) app.setReadOnly(viewer);   // lock or unlock the controls
       if (viewer) {
         // Read-only: always show exactly what's on the server, and never send anything back.
         app.replaceState(fromServer(remote)); app.setPending([]);
         lastSynced = new Date();
         return;
       }
-      const remoteEmpty = !Object.keys(remote.weeks).length && !Object.keys(remote.urges || {}).length && !remote.settings;
+      const remoteEmpty = !Object.keys(remote.weeks).length && Object.keys(ITEMS).every(n => !Object.keys(remote[n] || {}).length) && !remote.settings;
       if (localStorage.getItem(LINKED) !== '1') {
         // First sync on this device.
         if (remoteEmpty) app.setPending(['*']);                     // nothing synced yet: upload this device
@@ -112,7 +116,11 @@ export function start(app) {
       lastSynced = new Date();
     } catch (err) {
       console.warn('Sync failed:', err);
-      if (err.auth) { pass = ''; localStorage.removeItem(PASS); problem = 'The passphrase was changed. Enter the new one.'; }
+      if (err.auth) {
+        // A read-only key that stopped working was revoked: clear the owner's data from this browser.
+        if (viewer || app.isReadOnly()) { app.replaceState(app.fresh()); app.setPending([]); localStorage.removeItem(LINKED); viewer = false; app.setReadOnly(false); }
+        pass = ''; localStorage.removeItem(PASS); problem = 'The passphrase was changed. Enter the new one.';
+      }
       else problem = `Couldn’t sync (${err.message}). Your changes are saved here and will sync later.`;
     } finally {
       busy = false;
@@ -133,16 +141,18 @@ export function start(app) {
     }
     // Weeks gone from the server (another device restored a backup) and not edited here go away too.
     for (const k of Object.keys(S.weeks)) if (!(k in remote.weeks) && !pending.has(k)) delete S.weeks[k];
-    // Urge sessions: same rule as weeks, keyed 'urge:<id>' in the pending list.
-    S.urges = S.urges || {};
-    const remoteUrges = remote.urges || {};
-    for (const [id, r] of Object.entries(remoteUrges)) {
-      const k = 'urge:' + id, local = S.urges[id];
-      if (pending.has(k) && local && (local.u || 0) >= (r.u || 0)) continue;
-      S.urges[id] = { ...r };
-      pending.delete(k);
+    // Urge sessions and food entries: same rule as weeks, keyed 'urge:<id>' / 'food:<id>' in the pending list.
+    for (const [name, pre] of Object.entries(ITEMS)) {
+      S[name] = S[name] || {};
+      const remoteItems = remote[name] || {};
+      for (const [id, r] of Object.entries(remoteItems)) {
+        const k = pre + id, local = S[name][id];
+        if (pending.has(k) && local && (local.u || 0) >= (r.u || 0)) continue;
+        S[name][id] = { ...r };
+        pending.delete(k);
+      }
+      for (const id of Object.keys(S[name])) if (!(id in remoteItems) && !pending.has(pre + id)) delete S[name][id];
     }
-    for (const id of Object.keys(S.urges)) if (!(id in remoteUrges) && !pending.has('urge:' + id)) delete S.urges[id];
     const rs = remote.settings;
     if (rs && !(pending.has('settings') && (S.u || 0) >= (rs.u || 0))) {
       S.need = rs.need; S.start = rs.start; S.u = rs.u; pending.delete('settings');
@@ -161,16 +171,17 @@ export function start(app) {
       // Skip weeks that are completely blank (render() creates these just by viewing a week).
       keys = ['settings', ...Object.keys(S.weeks).filter(k => { const w = S.weeks[k];
         return w.plan || w.note || (w.s || []).some(Boolean) || (w.d || []).some(Boolean); }),
-        ...Object.keys(S.urges || {}).map(id => 'urge:' + id)];
+        ...Object.entries(ITEMS).flatMap(([name, pre]) => Object.keys(S[name] || {}).map(id => pre + id))];
     }
-    const sentU = {}, weeks = {}, urges = {};
+    const sentU = {}, weeks = {}, items = Object.fromEntries(Object.keys(ITEMS).map(n => [n, {}]));
     for (const k of keys) {
-      if (k.startsWith('urge:')) {
-        const id = k.slice(5), x = (S.urges || {})[id];
+      const it = itemOf(k);
+      if (it) {
+        const [name, id] = it, x = (S[name] || {})[id];
         if (!x) continue;
         if (!x.u) x.u = Date.now();
         sentU[k] = x.u;
-        urges[id] = { ...x };
+        items[name][id] = { ...x };
         continue;
       }
       if (k === 'settings' || k === '*' || !S.weeks[k]) continue;
@@ -185,9 +196,9 @@ export function start(app) {
       sentU.settings = S.u;
       settings = { need: S.need, start: S.start, u: S.u };
     }
-    await api('POST', { replace, weeks, urges, settings });
+    await api('POST', { replace, weeks, ...items, settings });
     const now = app.getState();
-    const uNow = k => (k === 'settings' ? now.u : k.startsWith('urge:') ? now.urges?.[k.slice(5)]?.u : now.weeks[k]?.u) || 0;
+    const uNow = k => { const it = itemOf(k); return (k === 'settings' ? now.u : it ? now[it[0]]?.[it[1]]?.u : now.weeks[k]?.u) || 0; };
     app.setPending(app.getPending().filter(k => {
       if (k === '*') return !replace;
       return !(k in sentU && uNow(k) === sentU[k]);
@@ -203,10 +214,10 @@ export function start(app) {
 function fromServer(remote) {
   const weeks = {};
   for (const [k, r] of Object.entries(remote.weeks)) weeks[k] = { plan: r.plan, s: r.s, d: r.d, note: r.note, u: r.u };
-  const urges = {};
-  for (const [id, r] of Object.entries(remote.urges || {})) urges[id] = { ...r };
+  const out = { weeks };
+  for (const name of Object.keys(ITEMS)) { out[name] = {}; for (const [id, r] of Object.entries(remote[name] || {})) out[name][id] = { ...r }; }
   const st = remote.settings;
-  return { need: st?.need ?? 6, start: st?.start ?? '2026-11-30', u: st?.u || 0, weeks, urges };
+  return { need: st?.need ?? 6, start: st?.start ?? '2026-11-30', u: st?.u || 0, ...out };
 }
 
 const seven = a => Array.from({ length: 7 }, (_, i) => !!(a || [])[i]);

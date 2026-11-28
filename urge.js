@@ -230,7 +230,8 @@
     if (location.hash === '#urge') history.replaceState(null, '', location.pathname + location.search);
     close();
   }
-  function route() { if (location.hash === '#urge') open(); else close(); }
+  // The read-only (coach) view never opens the tool: it would create sessions that can't be saved.
+  function route() { if (location.hash === '#urge' && !(app.isReadOnly && app.isReadOnly())) open(); else close(); }
 
   function build() {
     const style = document.createElement('style');

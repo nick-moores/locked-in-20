@@ -125,7 +125,7 @@ Sync also runs on page load, when the app comes back into view, when the device 
 | Change the passphrase | Vercel → project → Settings → Environment Variables → `SYNC_PASSPHRASE`, then redeploy. Each device will ask for the new one. |
 | Move storage somewhere else | `api/data.js`: `redis()` and the GET/POST branches. Keep the same JSON in and out, and nothing else changes. |
 | Change the gong sound, animation or overlay look | `gong.js`: `playGong()` for the sound (`base` sets the pitch, `partials` the tone), and `CSS` / `SVG` for the visuals |
-| Change the "days rung" counter in the header | `index.html`: the `rung` total in `render()` (counts every ticked day in `S.weeks`, including weeks before First week) and the `#gongCount` pill |
+| Change the "days rung" counter or the streak | `index.html`: in `render()`, `rung` counts every ticked day in `S.weeks`, including weeks before First week. `streak` counts consecutive ticked days back from today, starting from yesterday if today isn't ticked yet, since today isn't over. The pills are `#gongCount` and `#streak` in `.gstats`. |
 | Change what the celebration says or when it rings | `index.html`: `celebrate()`, `logDay()` and the day-chip branch of the `<main>` click listener |
 | Change urge-surfing wording, triggers, feelings or tips | `urge.js`: `TRIGGERS`, `FEELINGS`, `COACHING` and `CHOICES` at the top. A new trigger or choice also needs its name added to `cleanUrge()` in `api/data.js` and to the restore cleanup in `index.html`. |
 | Change the urge timer length or night hours | `urge.js`: `SECONDS` and `isNight()` |

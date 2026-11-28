@@ -67,7 +67,8 @@ input[type=number]{width:72px}
 input[type=password]{width:min(100%,320px)}
 .sync{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .sync form,.sync .set{margin-top:10px}
-.gongs{margin-top:18px}.gongs p{margin:0 0 8px;font-weight:700;font-size:15px}
+.gongs{margin-top:18px}.gongs p{margin:0 0 8px;font-weight:700;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.gcount{font-weight:800;font-size:15px;padding:2px 10px;border-radius:99px;background:rgba(0,0,0,.22)}
 .gongs .row{display:flex;flex-wrap:wrap;gap:8px}
 .gongb{min-height:48px;padding:0 16px;border-radius:12px;border:2px solid var(--chalk);background:rgba(255,255,255,.1);color:var(--chalk);font-weight:800;cursor:pointer}
 .gongb.done{background:var(--chalk);color:var(--redk)}
@@ -86,7 +87,7 @@ header button:focus-visible{outline-color:var(--chalk)}
     <div class="big" id="count">0<span style="font-size:.45em;opacity:.8"> / 20</span></div>
     <div class="sub" id="sub">tokens earned</div>
     <div class="gongs">
-      <p>Hit 1,800? Ring the gong.</p>
+      <p><span>Hit 1,800? Ring the gong.</span><span class="gcount" id="gongCount" aria-live="polite">🔔 0 days rung</span></p>
       <div class="row"><button class="gongb" data-ago="1">Yesterday</button><button class="gongb" data-ago="0">Today</button></div>
     </div>
     <button class="urgeb" id="urgeBtn">🌊 Riding an urge? Take 5 minutes</button>
@@ -250,6 +251,9 @@ function render(){
     return `<tr data-k="${k}" class="${k===cur?'cur ':''}${L?'lk':''}"><td>${fmt(parse(k),{month:'short',day:'numeric',year:'2-digit'})}</td><td>${x.plan==='token'?'<span class="pill t">Token</span>':x.plan==='drop'?'<span class="pill">Drop cloth</span>':'<span class="note">–</span>'}</td><td class="n">${(x.s||[]).filter(Boolean).length}/7</td><td class="n">${(x.d||[]).filter(Boolean).length}/7</td><td class="n">${tm[k]?'#'+tm[k]:''}</td><td class="hide note">${esc((x.note||'').slice(0,40))}</td></tr>`}).join('');
   document.getElementById('need').value=S.need;
   document.getElementById('start').value=S.start;
+  // Every day ticked at 1,800, in any week (including ones before First week), is a day the gong was rung.
+  const rung=Object.values(S.weeks).reduce((t,x)=>t+(x.d||[]).filter(Boolean).length,0);
+  document.getElementById('gongCount').textContent=`🔔 ${rung} day${rung===1?'':'s'} rung`;
   if(window.renderUrgeLog)window.renderUrgeLog(S);
   for(const b of document.querySelectorAll('.gongb')){const d=addD(new Date(),-b.dataset.ago),x=S.weeks[iso(monday(d))],on=!!(x&&x.d[(d.getDay()+6)%7]);
     b.classList.toggle('done',on);b.textContent=`${on?'✓ ':''}${b.dataset.ago==='1'?'Yesterday':'Today'} · ${fmt(d,{weekday:'short'})} ${d.getDate()}`;

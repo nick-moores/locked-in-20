@@ -11,6 +11,8 @@ const LINKED = 'locked-in-20-linked';   // '1' once this device's data has been 
 const $ = id => document.getElementById(id);
 // Collections of id-keyed items besides weeks. Pending keys look like 'urge:<id>' / 'food:<id>' / 'saved:<id>'.
 const ITEMS = { urges: 'urge:', foods: 'food:', saved: 'saved:' };
+// Settings fields that sync (token rule + calorie-deficit bank).
+const SETTINGS = ['need', 'start', 'maint', 'goal', 'baseDate', 'baseLeft'];
 const itemOf = k => { for (const [name, pre] of Object.entries(ITEMS)) if (k.startsWith(pre)) return [name, k.slice(pre.length)]; return null; };
 
 export function start(app) {
@@ -159,7 +161,8 @@ export function start(app) {
     }
     const rs = remote.settings;
     if (rs && !(pending.has('settings') && (S.u || 0) >= (rs.u || 0))) {
-      S.need = rs.need; S.start = rs.start; S.u = rs.u; pending.delete('settings');
+      for (const k of SETTINGS) if (rs[k] !== undefined) S[k] = rs[k];
+      S.u = rs.u; pending.delete('settings');
     }
     app.setPending([...pending]);
     app.save(); app.render();
@@ -198,7 +201,7 @@ export function start(app) {
     if (keys.includes('settings')) {
       if (!S.u) S.u = Date.now();
       sentU.settings = S.u;
-      settings = { need: S.need, start: S.start, u: S.u };
+      settings = { u: S.u }; for (const k of SETTINGS) settings[k] = S[k] ?? null;
     }
     await api('POST', { replace, weeks, ...items, settings });
     const now = app.getState();
@@ -221,7 +224,9 @@ function fromServer(remote) {
   const out = { weeks };
   for (const name of Object.keys(ITEMS)) { out[name] = {}; for (const [id, r] of Object.entries(remote[name] || {})) out[name][id] = { ...r }; }
   const st = remote.settings;
-  return { need: st?.need ?? 6, start: st?.start ?? '2026-11-30', u: st?.u || 0, ...out };
+  const set = { need: st?.need ?? 6, start: st?.start ?? '2026-11-30' };
+  for (const k of SETTINGS.slice(2)) if (st?.[k] !== undefined && st?.[k] !== null) set[k] = st[k];
+  return { ...set, u: st?.u || 0, ...out };
 }
 
 const seven = a => Array.from({ length: 7 }, (_, i) => !!(a || [])[i]);

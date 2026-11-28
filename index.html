@@ -95,6 +95,18 @@ header button:focus-visible{outline-color:var(--chalk)}
 .flist .fc{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fdel{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--mute);font-size:18px;cursor:pointer;flex:none}
 [data-readonly] .fdel{display:none}
+.bank-big{font-stretch:112%;font-weight:800;font-size:clamp(44px,10vw,68px);line-height:1;margin:10px 0 2px;font-variant-numeric:tabular-nums}
+.bank-unit{display:block;font-size:17px;font-weight:700;color:var(--mute);margin-top:6px;font-stretch:100%}
+.bank-sub{color:var(--mute);font-size:15px;margin-top:4px}
+.bank-bar{height:16px;border-radius:99px;background:var(--bg);overflow:hidden;margin:14px 0 6px}
+.bank-bar span{display:block;height:100%;background:var(--red);border-radius:99px}
+.bank-today{margin-top:12px;font-weight:700}.bank-today span{display:block;font-weight:400;color:var(--mute);font-size:14px}
+.bank-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:16px;align-items:end}
+.bank-days div{text-align:center;font-size:12px;color:var(--mute)}
+.bank-days i{display:block;margin:0 auto 4px;width:70%;border-radius:6px 6px 2px 2px;background:var(--ok);min-height:3px}
+.bank-days i.neg{background:var(--red)}.bank-days i.none{background:var(--line)}
+.bank-days b{display:block;color:var(--ink);font-size:12px;font-variant-numeric:tabular-nums}
+input#maint,input#goalK,input#baseLeft{width:110px}
 .btn{min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font-weight:700;cursor:pointer}
 .note{color:var(--mute);font-size:14px}
 .scroll{overflow-x:auto}
@@ -121,6 +133,11 @@ header button:focus-visible{outline-color:var(--chalk)}
 </div></header>
 
 <main class="band"><div class="wrap">
+  <section class="card" aria-labelledby="bankh">
+    <h2 id="bankh">Deficit bank</h2>
+    <div id="bankBody"></div>
+  </section>
+
   <section class="card" aria-labelledby="wk">
     <div class="nav">
       <button class="iconb" id="prev" aria-label="Previous week">‹</button>
@@ -166,6 +183,14 @@ header button:focus-visible{outline-color:var(--chalk)}
     <div class="set" style="margin-top:14px">
       <label>Days on target to lock a week <input type="number" id="need" min="1" max="7"></label>
       <label>First week <input type="date" id="start"></label>
+    </div>
+    <div class="set" style="margin-top:14px">
+      <label>Maintenance calories/day <input type="number" id="maint" min="1000" max="6000" step="10"></label>
+      <label>Deficit goal (kcal) <input type="number" id="goalK" min="3500" max="1000000" step="500"></label>
+    </div>
+    <div class="set" style="margin-top:14px">
+      <label>Still to burn <input type="number" id="baseLeft" min="0" max="1000000" step="100"></label>
+      <label>as of the end of <input type="date" id="baseDate"></label>
     </div>
     <p class="note">A token needs a Token week, all 4 sessions, all 3 runs, and at least that many days at 1,800 calories. Your data is always saved in this browser. Connect below to sync it between devices.</p>
     <div class="set">
@@ -314,6 +339,8 @@ function render(){
     return `<tr data-k="${k}" class="${k===cur?'cur ':''}${L?'lk':''}"><td>${fmt(parse(k),{month:'short',day:'numeric',year:'2-digit'})}</td><td>${x.plan==='token'?'<span class="pill t">Token</span>':x.plan==='drop'?'<span class="pill">Drop cloth</span>':'<span class="note">–</span>'}</td><td class="n">${(x.s||[]).filter(Boolean).length}/7</td><td class="n">${(x.d||[]).filter(Boolean).length}/7</td><td class="n">${tm[k]?'#'+tm[k]:''}</td><td class="hide note">${esc((x.note||'').slice(0,40))}</td></tr>`}).join('');
   document.getElementById('need').value=S.need;
   document.getElementById('start').value=S.start;
+  document.getElementById('maint').value=dset('maint');document.getElementById('goalK').value=dset('goal');
+  document.getElementById('baseLeft').value=dset('baseLeft');document.getElementById('baseDate').value=dset('baseDate');
   // Every day ticked at 1,800, in any week (including ones before First week), is a day the gong was rung.
   const rung=Object.values(S.weeks).reduce((t,x)=>t+(x.d||[]).filter(Boolean).length,0);
   document.getElementById('gongCount').textContent=`🔔 ${rung} day${rung===1?'':'s'} rung`;
@@ -323,10 +350,11 @@ function render(){
   let day=new Date(),streak=0;if(!hit(day))day=addD(day,-1);while(hit(day)){streak++;day=addD(day,-1)}
   document.getElementById('streak').textContent=`🔥 ${streak}-day streak`;
   renderFood();
+  renderBank();
   if(window.renderUrgeLog)window.renderUrgeLog(S);
   document.documentElement.toggleAttribute('data-readonly',readOnly);
   document.getElementById('roBanner').hidden=!readOnly;
-  for(const el of document.querySelectorAll('.chip,#pToken,#pDrop,#need,#start,#doRestore'))el.disabled=readOnly;
+  for(const el of document.querySelectorAll('.chip,#pToken,#pDrop,#need,#start,#maint,#goalK,#baseLeft,#baseDate,#doRestore'))el.disabled=readOnly;
   document.getElementById('note').readOnly=readOnly;
   renderSync();
   for(const b of document.querySelectorAll('.gongb')){const d=addD(new Date(),-b.dataset.ago),x=S.weeks[iso(monday(d))],on=!!(x&&x.d[(d.getDay()+6)%7]);
@@ -357,6 +385,32 @@ function celebrate(date,k,again){
 let foodDay=iso(new Date());
 const fnum=x=>Math.round(x).toLocaleString('en-US');
 function dayFoods(date){return Object.entries(S.foods||{}).filter(([,x])=>x.date===date&&!x.deleted).sort((a,b)=>(a[1].t||0)-(b[1].t||0))}
+// Deficit bank: calories still to burn toward the goal. Starts from a known point (baseLeft as of the END of
+// baseDate), then each later day with food logged adds (maintenance − calories eaten). Today counts live.
+// Days with nothing logged count for nothing, so the bank never assumes a day of zero eating.
+const DEF={maint:2300,goal:70000,baseDate:'2026-11-27',baseLeft:65500},KCAL_PER_LB=3500;
+const dset=k=>S[k]??DEF[k];
+function deficitBank(){
+  const maint=dset('maint'),today=iso(new Date()),days=[];let banked=0;
+  for(let d=addD(parse(dset('baseDate')),1);iso(d)<=today;d=addD(d,1)){const k=iso(d),list=dayFoods(k);
+    if(!list.length){days.push({k,logged:false});continue}
+    const eaten=list.reduce((t,[,x])=>t+(x.cal||0),0),def=maint-eaten;banked+=def;days.push({k,logged:true,eaten,def})}
+  const goal=dset('goal'),left=dset('baseLeft')-banked;
+  return{maint,goal,left,done:goal-left,days,today:days.find(x=>x.k===today)};
+}
+function renderBank(){
+  const b=deficitBank(),left=Math.max(0,b.left),pct=Math.max(0,Math.min(100,b.done/b.goal*100));
+  const t=b.today,last=b.days.slice(-7),maxBar=Math.max(b.maint,...last.filter(x=>x.logged).map(x=>Math.abs(x.def)));
+  document.getElementById('bankBody').innerHTML=`
+    <div class="bank-big">${b.left<=0?'Goal reached 🎉':fnum(left)} ${b.left<=0?'':'<span class="bank-unit">calories left to burn</span>'}</div>
+    <div class="bank-sub">≈ ${(left/KCAL_PER_LB).toFixed(1)} lb to go · ${pct.toFixed(1)}% done · ${fnum(Math.max(0,b.done))} of ${fnum(b.goal)} burned</div>
+    <div class="bank-bar" role="img" aria-label="${pct.toFixed(1)} percent of the deficit goal"><span style="width:${pct}%"></span></div>
+    <div class="bank-today">${!t?'Today: nothing logged yet.':t.def>=0?`Today so far: ${fnum(t.def)} banked`:`Today so far: ${fnum(-t.def)} over maintenance`}
+      <span>${!t?`Log what you eat and today’s deficit (${fnum(b.maint)} maintenance minus what you eat) comes off the total.`:`${fnum(b.maint)} maintenance − ${fnum(t.eaten)} eaten. Every calorie you don’t eat stays in the bank.`}</span></div>
+    ${last.length?`<div class="bank-days" aria-label="Daily deficit, last ${last.length} days">${last.map(x=>{const d=parse(x.k),h=x.logged?Math.max(4,Math.round(Math.abs(x.def)/maxBar*70)):4;
+      return `<div><b>${x.logged?(x.def>=0?'':'+')+fnum(Math.abs(x.def)):'—'}</b><i class="${!x.logged?'none':x.def<0?'neg':''}" style="height:${h}px"></i>${fmt(d,{weekday:'short'})}</div>`}).join('')}</div>`:''}`;
+}
+
 function renderFood(){
   const d=parse(foodDay),today=iso(new Date()),list=dayFoods(foodDay);
   document.getElementById('fDay').textContent=(foodDay===today?'Today · ':foodDay===iso(addD(new Date(),-1))?'Yesterday · ':'')+fmt(d,{weekday:'short',month:'short',day:'numeric'});
@@ -392,6 +446,10 @@ document.getElementById('note').addEventListener('input',e=>{if(readOnly)return;
 document.getElementById('note').addEventListener('blur',render);
 document.getElementById('need').addEventListener('change',e=>{if(readOnly)return render();const v=Math.min(7,Math.max(1,parseInt(e.target.value,10)||6));S.need=v;changed('settings');render()});
 document.getElementById('start').addEventListener('change',e=>{if(readOnly)return render();if(e.target.value){S.start=iso(monday(parse(e.target.value)));if(parse(cur)<parse(S.start))cur=S.start;changed('settings');render()}});
+// Deficit-bank settings: blank or invalid falls back to the defaults (DEF).
+for(const [id,key,min] of [['maint','maint',1000],['goalK','goal',3500],['baseLeft','baseLeft',0]])
+  document.getElementById(id).addEventListener('change',e=>{if(readOnly)return render();const v=Math.round(+e.target.value);S[key]=Number.isFinite(v)&&e.target.value!==''&&v>=min?v:null;changed('settings');render()});
+document.getElementById('baseDate').addEventListener('change',e=>{if(readOnly)return render();S.baseDate=/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)?e.target.value:null;changed('settings');render()});
 const msg=t=>{const m=document.getElementById('msg');m.textContent=t;setTimeout(()=>{if(m.textContent===t)m.textContent=''},4000)};
 document.getElementById('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(S));msg('Backup copied. Paste it somewhere safe.')}catch(e){msg('Copy was blocked here. Try on your own site.')}});
 document.getElementById('showRestore').addEventListener('click',()=>{const b=document.getElementById('restoreBox');b.hidden=!b.hidden});
@@ -412,7 +470,8 @@ document.getElementById('doRestore').addEventListener('click',()=>{if(readOnly)r
   const saved={};
   for(const [id,x] of Object.entries(p.saved||{})){if(!/^[a-z0-9]{4,40}$/.test(id)||!x||!String(x.name||'').trim())continue;
     saved[id]={name:String(x.name).trim().slice(0,80),serving:String(x.serving||'1 serving').slice(0,60),grams:n(x.grams,5000),cal:n(x.cal,5000)||0,p:n(x.p,500),c:n(x.c,500),f:n(x.f,500),fib:n(x.fib,500),deleted:!!x.deleted,u:now}}
-  S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,urges,foods,saved,u:now};
+  S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,urges,foods,saved,u:now,
+    maint:n(p.maint,10000)||null,goal:n(p.goal,1000000)||null,baseDate:/^\d{4}-\d{2}-\d{2}$/.test(p.baseDate||'')?p.baseDate:null,baseLeft:n(p.baseLeft,1000000)};
   save();setPending(['*']);app.onChange();document.getElementById('restoreBox').hidden=true;render();msg('Backup restored.')}catch(e){msg('That doesn’t look like a backup from this tracker.')}});
 
 // The only door between this file and sync.js. sync.js replaces onChange with its own scheduler.

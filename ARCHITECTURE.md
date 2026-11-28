@@ -39,6 +39,8 @@ Data always lives in the browser's localStorage. When a device is connected with
 ```js
 {
   need: 6, start: "2026-11-30", u: 1764500000000,   // u = last edit time (ms), used for sync
+  maint: 2300, goal: 70000,                          // deficit bank: maintenance kcal/day, total deficit goal
+  baseDate: "2026-11-27", baseLeft: 65500,           // …and the starting point: kcal still to burn as of the END of baseDate
   weeks: {
     "2026-11-30": {                                  // that week's Monday, local time
       plan: "token" | "drop" | null,
@@ -81,7 +83,7 @@ Data always lives in the browser's localStorage. When a device is connected with
 - Hash `urges`: each field is a session id, and its value is that session as JSON, including `u`.
 - Hash `foods`: each field is an entry id, and its value is that entry as JSON, including `u` and `deleted`.
 - Hash `saved`: each field is a saved-food id, and its value is that food's per-serving nutrition as JSON.
-- String `settings`: `{need, start, u}`.
+- String `settings`: `{need, start, maint, goal, baseDate, baseLeft, u}`.
 
 **Other localStorage keys:**
 - `locked-in-20-pending`: what changed here and hasn't reached the server yet. It holds week keys, `"urge:<id>"`, `"food:<id>"`, `"saved:<id>"`, `"settings"`, or `"*"`, meaning "replace the synced copy with this device". It's written by `index.html`, so offline edits are remembered even if `sync.js` never loads.
@@ -134,6 +136,8 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 
 **Read-only (coach) connection:** connecting with `SYNC_VIEW_PASSPHRASE` makes `GET` return `role: "viewer"`, with urge notes blanked. `sync()` then always replaces local data with the server copy, never pushes, and calls `app.setReadOnly(true)`. In read-only mode, `index.html` shows the coach banner, hides the gong buttons, the urge button and restore, and disables the chips, plan buttons, settings and note. Its handlers also refuse to make changes, and `urge.js` won't open `#urge`. The mode is remembered in localStorage (`locked-in-20-viewer`), so it applies right away on the next visit. The server refuses any `POST` from the view passphrase with 403 regardless. **Disconnect this device** on a viewer browser wipes your data from it and unlocks it. If the view passphrase is revoked or changed, the next sync does the same.
 
+**Deficit bank** (the first card): `deficitBank()` in `index.html` starts from `baseLeft` as of the end of `baseDate`. For each later day up to today that has food logged, it subtracts `maint − calories eaten`. Today counts live, so logging food shrinks today's deficit. Days with nothing logged count for nothing, so the bank never assumes a day of zero eating. A day over maintenance adds the difference back. `renderBank()` shows calories left, lb to go (÷ 3,500), % done, a progress bar, today's line, and the last 7 days as bars (green deficit, red surplus, grey not logged). Settings has Maintenance, Deficit goal, and the starting point. Blank falls back to `DEF` (2,300 / 70,000 / Nov 27 / 65,500). Claude's `get_day` returns the same numbers as `deficit_bank`, computed by `deficitBank()` in `lib/mcp.js`, which uses the same rules.
+
 **Sync status on the page:** every time `sync.js` updates its panel (`showStatus()`), it also calls `app.setSyncState({kind, text})`. `index.html` (`renderSync()`) shows a quiet "✓ Synced 2:18 PM" / "Syncing…" / "Changes waiting to sync" line under the token count when all is well. When the device isn't syncing, it shows a dark banner at the top with a button that jumps to the Sync panel. That covers: not connected (`off`), waiting for you to choose which copy wins (`asking`), a failed sync or changed passphrase (`problem`), and `sync.js` failing to load (`unavailable`). × hides the banner until the next visit. The coach's read-only view never shows it.
 
 **Not connected or offline:** steps 1–3 work the same, and pending keeps growing until the next successful sync. If `sync.js` can't load, the panel says so and the tracker keeps working.
@@ -176,6 +180,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | Change urge-surfing wording, triggers, feelings or tips | `urge.js`: `TRIGGERS`, `FEELINGS`, `COACHING` and `CHOICES` at the top. A new trigger or choice also needs its name added to `cleanUrge()` in `api/data.js` and to the restore cleanup in `index.html`. |
 | Change the urge timer length or night hours | `urge.js`: `SECONDS` and `isNight()` |
 | Change the Waves surfed card | `urge.js`: `renderLog()`, plus the `#waves` section in `index.html` |
+| Change the deficit bank's maths, defaults or look | `index.html`: `DEF`, `deficitBank()`, `renderBank()`, the `.bank-*` CSS. Keep `deficitBank()` in `lib/mcp.js` matching. |
 | Change the Food log card or the daily target shown | `index.html`: `renderFood()`, `TARGET`, the `.f*` CSS rules |
 | Add a field to food entries | `cleanFood()` in `lib/store.js`, the restore cleanup in `index.html`, `renderFood()`, and `log_food`/`update_food` in `lib/mcp.js` |
 | Change how Claude logs (prefer USDA, estimates, asking about portions) | `INSTRUCTIONS` in `lib/mcp.js` |
@@ -196,6 +201,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 - **USDA matches can be wrong.** "Scrambled egg" has several entries, ranging from 131 to 212 kcal per 100 g. Claude picks one, and entries show "USDA" so you know where the numbers came from. Say "use the fast-food one" or give grams when it matters.
 - **The USDA key is rate-limited** (the demo key allows only 10 requests an hour; a personal key allows far more). When it hits the limit, Claude falls back to estimates.
 - **The page is served from the repo root**, so `lib/` and `package.json` are publicly readable. They contain no secrets (all secrets are environment variables), but don't put any there.
+- **The deficit bank is only as honest as the logging.** A day where you logged breakfast but not dinner looks like a huge deficit. Maintenance is a fixed estimate (2,300), and exercise isn't added. The bank and Claude compute the same thing in two places (`index.html` and `lib/mcp.js`), so change both together.
 - **Calorie numbers from Claude are estimates** unless they come from USDA or you give them. The Food log shows them as fact, so trust them only as far as the description you gave.
 - **Deleted foods stay in storage as tombstones.** They're tiny, but they never go away unless you restore a backup without them.
 - **Waves can't be deleted yet.** A mistaken session stays in the log. Deleting would need a "deleted" marker so sync doesn't bring it back from another device.

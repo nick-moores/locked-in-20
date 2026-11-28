@@ -135,6 +135,8 @@ Sync also runs on page load, when the app comes back into view, when the device 
 
 **History:** `food_history({ from, to, meal, query })` lists past entries by day, newest first, up to 93 days at a time (default: the last 14). It answers "what did I have for lunch Tuesday?" and "when did I last have salmon?".
 
+**Copy for coach** (Food log card, also in the coach view): **Copy day** puts `summaryDay(foodDay)` on the clipboard. That's the headline (calories against budget, macros, 🔔 if ticked), the foods grouped by meal (breakfast, lunch, dinner, snack, other), and the deficit line. **Copy week** runs `summaryWeek()` for the Monday–Sunday around it: plan, sessions done, days ticked, each day's total with its foods indented, the average on logged days, and the bank. It's plain text for pasting into a text or the ERF chat. If the browser blocks the clipboard, `copyText()` shows the text in a selected box to copy by hand.
+
 **Add food form** (Food log card, hidden in the coach view): it adds to the day the card is showing. "A saved food or meal" (pick, × servings, live preview) does the same maths as `log_food`, meals expanding into their items. "Or your own numbers" takes a name and calories (required) plus optional protein, carbs, fat and fiber. The meal is pre-picked from the time of day. Entries sync like any edit, and the Deficit bank updates at once. Saved foods themselves are created through Claude; the app only uses them.
 
 Devices pull new entries on their next sync. Devices pull it on their next sync. `sync.js` treats `foods` and `urges` the same way, through its `ITEMS` table. `renderFood()` in `index.html` draws the Food log card for `foodDay` (today by default; ‹ › change it): the entries that aren't deleted, the total against `TARGET` (1,800), the macros, and a delete button. Deleting sets `deleted: true` and syncs it. Food never ticks a day on its own: days are still ticked by the gong, or by Claude's `mark_day_on_target` when you ask.
@@ -192,6 +194,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | Add a field to food entries | `cleanFood()` in `lib/store.js`, the restore cleanup in `index.html`, `renderFood()`, and `log_food`/`update_food` in `lib/mcp.js` |
 | Change how Claude logs (prefer USDA, estimates, asking about portions) | `INSTRUCTIONS` in `lib/mcp.js` |
 | Add or change one of Claude's tools | the `tool(...)` calls in `lib/mcp.js` |
+| Change the coach summaries | `index.html`: `summaryDay()`, `summaryWeek()`, `dayLines()`, `copyText()` and the `.fcopy` buttons |
 | Change the Add food form | `index.html`: the `.fadd` markup in the Food log card, `renderAddForm()`, `previewSaved()`, `addFood()` and their listeners |
 | Change saved meals or history | `lib/mcp.js`: `save_meal`, the `sf.items` branch of `log_food`, `food_history`; `cleanSaved()`/`cleanPart()` in `lib/store.js`; the meal branch of the `#fAddSaved` handler in `index.html` |
 | Change saved foods (fields, name matching, how servings are multiplied) | `lib/mcp.js`: `save_food`, `findSaved()`, the `saved` branch of `log_food`; `cleanSaved()` in `lib/store.js` |

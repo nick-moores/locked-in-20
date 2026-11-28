@@ -95,6 +95,8 @@ header button:focus-visible{outline-color:var(--chalk)}
 .flist .fc{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fdel{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--mute);font-size:18px;cursor:pointer;flex:none}
 [data-readonly] .fdel,[data-readonly] .fadd{display:none}
+.fcopy{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#cpBox textarea{min-height:180px;font:14px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:8px}
 .fadd{margin-top:14px}.fadd form{margin-top:10px;border-top:1px solid var(--line);padding-top:12px}
 .fadd h4{margin:12px 0 6px;font-size:14px;color:var(--mute);font-weight:700}
 .fadd .set{gap:8px}.fadd input[type=text]{flex:1 1 220px}.fadd input.fnum{width:84px}
@@ -172,6 +174,13 @@ input#maint,input#goalK,input#baseLeft{width:110px}
       <button class="iconb" id="fNext" aria-label="Next day">›</button>
     </div>
     <div id="fBody"></div>
+    <div class="fcopy">
+      <button class="btn" id="cpDay">Copy day for coach</button>
+      <button class="btn" id="cpWeek">Copy week</button>
+      <span class="note" id="cpMsg" role="status"></span>
+    </div>
+    <div id="cpBox" hidden><textarea id="cpText" readonly aria-label="Summary to copy"></textarea>
+      <p class="note">Couldn’t copy automatically here. The text is selected: copy it, then paste it into a text or the ERF chat.</p></div>
     <div class="fadd">
       <button class="btn" id="fAddToggle" aria-expanded="false">+ Add food</button>
       <form id="fForm" hidden autocomplete="off">
@@ -477,6 +486,46 @@ document.getElementById('fPrev').addEventListener('click',()=>{foodDay=iso(addD(
 document.getElementById('fNext').addEventListener('click',()=>{foodDay=iso(addD(parse(foodDay),1));render()});
 document.getElementById('fBody').addEventListener('click',e=>{const b=e.target.closest('.fdel');if(!b||readOnly)return;
   const x=S.foods[b.dataset.id];if(!x)return;x.deleted=true;changed('food:'+b.dataset.id);render()});
+// "Copy for coach": plain-text summaries of the day shown in the Food log card, or its Monday–Sunday week.
+const MEAL_ORDER=['breakfast','lunch','dinner','snack',null],MEAL_NAME={breakfast:'Breakfast',lunch:'Lunch',dinner:'Dinner',snack:'Snack',null:'Other'};
+const macroLine=t=>[`P ${fnum(t.p)}`,`C ${fnum(t.c)}`,`F ${fnum(t.f)}`,`Fiber ${fnum(t.fib)}`].join(' · ');
+function dayTotals(list){return list.reduce((t,[,x])=>({cal:t.cal+(x.cal||0),p:t.p+(x.p||0),c:t.c+(x.c||0),f:t.f+(x.f||0),fib:t.fib+(x.fib||0)}),{cal:0,p:0,c:0,f:0,fib:0})}
+function dayLines(k,indent){
+  const list=dayFoods(k),out=[];
+  for(const m of MEAL_ORDER){const items=list.filter(([,x])=>(x.meal||null)===m);if(!items.length)continue;
+    out.push(`${indent}${MEAL_NAME[m]}: `+items.map(([,x])=>`${x.name} — ${fnum(x.cal)} cal${x.p!=null?`, P ${fnum(x.p)}`:''}`).join('; '))}
+  return out;
+}
+function summaryDay(k){
+  const list=dayFoods(k),d=parse(k),b=deficitBank(),w=S.weeks[iso(monday(d))],gong=!!(w&&w.d[(d.getDay()+6)%7]);
+  const head=fmt(d,{weekday:'short',month:'short',day:'numeric'});
+  if(!list.length)return `${head}: nothing logged.`;
+  const t=dayTotals(list),def=b.maint-t.cal;
+  return [`${head}: ${fnum(t.cal)} cal (budget ${fnum(TARGET)}) · ${macroLine(t)}${gong?' · 🔔 on target':''}`,...dayLines(k,''),
+    `Deficit: ${def>=0?fnum(def):'−'+fnum(-def)} (maintenance ${fnum(b.maint)}) · ${fnum(Math.max(0,b.left))} cal left to burn toward the goal`].join('\n');
+}
+function summaryWeek(k){
+  const mon=monday(parse(k)),w=S.weeks[iso(mon)]||{plan:null,s:[],d:[]},b=deficitBank(),lines=[];
+  const names=['upper','lower','full body','cross-train','run 1','run 2','run 3'],done=names.filter((_,i)=>(w.s||[])[i]);
+  lines.push(`Week of ${fmt(mon)} – ${fmt(addD(mon,6))}: ${w.plan==='token'?'Token week':w.plan==='drop'?'Drop cloth':'no plan'}${locked(w)?' · LOCKED IN 🎉':''}`);
+  lines.push(`Sessions: ${done.length?done.join(', '):'none yet'} (${done.length}/7) · Days at 1,800: ${(w.d||[]).filter(Boolean).length}/7 (need ${S.need})`);
+  let logged=0,sum={cal:0,p:0,c:0,f:0,fib:0};
+  for(let i=0;i<7;i++){const d=addD(mon,i),key=iso(d),list=dayFoods(key),head=fmt(d,{weekday:'short',month:'short',day:'numeric'});
+    if(!list.length){lines.push(`${head}: not logged`);continue}
+    const t=dayTotals(list);logged++;for(const x in sum)sum[x]+=t[x];
+    lines.push(`${head}: ${fnum(t.cal)} cal · P ${fnum(t.p)}${(w.d||[])[i]?' · 🔔':''}`,...dayLines(key,'   '));}
+  if(logged)lines.push(`Average on ${logged} logged day${logged>1?'s':''}: ${fnum(sum.cal/logged)} cal · ${macroLine({cal:0,p:sum.p/logged,c:sum.c/logged,f:sum.f/logged,fib:sum.fib/logged})}`);
+  lines.push(`Deficit bank: ${fnum(Math.max(0,b.left))} cal left to burn (≈ ${(Math.max(0,b.left)/KCAL_PER_LB).toFixed(1)} lb, ${Math.max(0,b.done/b.goal*100).toFixed(1)}% done)`);
+  return lines.join('\n');
+}
+async function copyText(text,what){
+  const box=document.getElementById('cpBox'),ta=document.getElementById('cpText'),msg=document.getElementById('cpMsg');
+  try{if(!navigator.clipboard)throw 0;await navigator.clipboard.writeText(text);box.hidden=true;msg.textContent=`${what} copied. Paste it into a text or the ERF chat.`}
+  catch(e){ta.value=text;box.hidden=false;ta.focus();ta.select();msg.textContent=''}
+}
+document.getElementById('cpDay').addEventListener('click',()=>copyText(summaryDay(foodDay),'Day'));
+document.getElementById('cpWeek').addEventListener('click',()=>copyText(summaryWeek(foodDay),'Week'));
+
 // Add food form (in the Food log card). Adds to the day the card is showing (foodDay), syncs like any edit,
 // and the Deficit bank updates at once. Saved foods are multiplied here the same way Claude's log_food does it.
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);

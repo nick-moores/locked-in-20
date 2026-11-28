@@ -73,7 +73,10 @@ Data always lives in the browser's localStorage. When a device is connected with
   },
   saved: {                                           // saved foods (regulars), nutrition for ONE serving
     "a1b2c3d4e5f6": { name: "Kodiak pancakes", serving: "1 pancake (35 g)", grams: 35,
-                      cal: 47, p: 3, c: 7, f: 1, fib: 1, deleted: false, u: 1764350000000 }
+                      cal: 47, p: 3, c: 7, f: 1, fib: 1, deleted: false, u: 1764350000000 },
+    "f6e5d4c3b2a1": { name: "Normal egg breakfast", serving: "1 meal",   // a saved MEAL: several items
+                      items: [{ name: "3 large eggs, scrambled", cal: 234, p: 18, c: 2, f: 16, fib: null }, …],
+                      cal: 349, p: 23, …, deleted: false, u: … }       // totals = sums of the items
   }
 }
 ```
@@ -128,7 +131,11 @@ Sync also runs on page load, when the app comes back into view, when the device 
 3. `lib/mcp.js` fetches that food (cached per warm instance) and has `forGrams()` work out 182 kcal and the macros, so Claude doesn't do the math. It saves the entry with `src: "usda:172187"` through `lib/store.js`, which validates it with `cleanFood()` into the `foods` hash.
 4. If there's no good match or no `USDA_API_KEY`, Claude logs `{ name, calories, … }` itself and says it's an estimate.
 
-**Saved foods** ("14 Kodiak pancakes for breakfast"): Claude checks `list_saved_foods`, then calls `log_food({ items: [{ saved: "Kodiak pancakes", servings: 14 }] })`. The server multiplies the saved per-serving numbers (14 × 47 = 658 cal, 14 g fiber), names the entry "Kodiak pancakes (14 × 1 pancake (35 g), 490 g)" and sets `src: "saved:<id>"`. `save_food` creates a saved food, or updates it if the name already exists. Updating it never changes entries that were already logged. Saved foods sync like everything else, but they have no screen in the app: Claude manages them.
+**Saved foods** ("14 Kodiak pancakes for breakfast"): Claude checks `list_saved_foods`, then calls `log_food({ items: [{ saved: "Kodiak pancakes", servings: 14 }] })`. The server multiplies the saved per-serving numbers (14 × 47 = 658 cal, 14 g fiber), names the entry "Kodiak pancakes (14 × 1 pancake (35 g), 490 g)" and sets `src: "saved:<id>"`. `save_food` creates a saved food, or updates it if the name already exists. Updating it never changes entries that were already logged. **Saved meals** ("my normal egg breakfast"): a saved food with `items`. `save_meal` creates one by copying a meal you already logged (`from_day: { date, meal }`), or from a list of items, which can include saved foods. Logging it (`{ saved, servings }`) adds **one entry per item**, scaled by servings, so the Food log still shows each part. Claude's instructions tell it to match regulars by meaning ("the usual", "normal egg breakfast"), log them without asking you to re-list the parts, and offer in one line to save anything you clearly eat often.
+
+**History:** `food_history({ from, to, meal, query })` lists past entries by day, newest first, up to 93 days at a time (default: the last 14). It answers "what did I have for lunch Tuesday?" and "when did I last have salmon?".
+
+**Add food form** (Food log card, hidden in the coach view): it adds to the day the card is showing. "A saved food or meal" (pick, × servings, live preview) does the same maths as `log_food`, meals expanding into their items. "Or your own numbers" takes a name and calories (required) plus optional protein, carbs, fat and fiber. The meal is pre-picked from the time of day. Entries sync like any edit, and the Deficit bank updates at once. Saved foods themselves are created through Claude; the app only uses them.
 
 Devices pull new entries on their next sync. Devices pull it on their next sync. `sync.js` treats `foods` and `urges` the same way, through its `ITEMS` table. `renderFood()` in `index.html` draws the Food log card for `foodDay` (today by default; ‹ › change it): the entries that aren't deleted, the total against `TARGET` (1,800), the macros, and a delete button. Deleting sets `deleted: true` and syncs it. Food never ticks a day on its own: days are still ticked by the gong, or by Claude's `mark_day_on_target` when you ask.
 
@@ -155,7 +162,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | `sync.js` | The sync panel, the saved passphrase, and `sync()` → `merge()` / `push()`. The only browser code that talks to the server. |
 | `api/data.js` | The devices' sync endpoint: passphrase and read-only-key checks, then `lib/store.js`. |
 | `lib/store.js` | All Redis access, the shape of every stored item (`clean*`), and newest-edit-wins on write. |
-| `lib/mcp.js` + `api/mcp/[secret].js` | Claude's eleven tools (food log, saved foods, USDA, day/week, gong) and instructions, plus the URL-secret check. |
+| `lib/mcp.js` + `api/mcp/[secret].js` | Claude's thirteen tools (food log, saved foods and meals, history, USDA, day/week, gong) and instructions, plus the URL-secret check. |
 | `lib/usda.js` | USDA search and detail calls, nutrients per 100 g, portions, `forGrams()`. |
 
 ## 4. Where to Touch What
@@ -185,6 +192,8 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | Add a field to food entries | `cleanFood()` in `lib/store.js`, the restore cleanup in `index.html`, `renderFood()`, and `log_food`/`update_food` in `lib/mcp.js` |
 | Change how Claude logs (prefer USDA, estimates, asking about portions) | `INSTRUCTIONS` in `lib/mcp.js` |
 | Add or change one of Claude's tools | the `tool(...)` calls in `lib/mcp.js` |
+| Change the Add food form | `index.html`: the `.fadd` markup in the Food log card, `renderAddForm()`, `previewSaved()`, `addFood()` and their listeners |
+| Change saved meals or history | `lib/mcp.js`: `save_meal`, the `sf.items` branch of `log_food`, `food_history`; `cleanSaved()`/`cleanPart()` in `lib/store.js`; the meal branch of the `#fAddSaved` handler in `index.html` |
 | Change saved foods (fields, name matching, how servings are multiplied) | `lib/mcp.js`: `save_food`, `findSaved()`, the `saved` branch of `log_food`; `cleanSaved()` in `lib/store.js` |
 | Change the food database or how its numbers are read | `lib/usda.js` (`per100()`, `portions()`) |
 | Change the connector URL secret | Vercel env `MCP_SECRET` (at least 32 characters, Sensitive), then update the URL in Claude |
@@ -201,6 +210,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 - **USDA matches can be wrong.** "Scrambled egg" has several entries, ranging from 131 to 212 kcal per 100 g. Claude picks one, and entries show "USDA" so you know where the numbers came from. Say "use the fast-food one" or give grams when it matters.
 - **The USDA key is rate-limited** (the demo key allows only 10 requests an hour; a personal key allows far more). When it hits the limit, Claude falls back to estimates.
 - **The page is served from the repo root**, so `lib/` and `package.json` are publicly readable. They contain no secrets (all secrets are environment variables), but don't put any there.
+- **Saved-food maths lives in two places**, Claude's `log_food` and the app's Add food form, so change both together.
 - **The deficit bank is only as honest as the logging.** A day where you logged breakfast but not dinner looks like a huge deficit. Maintenance is a fixed estimate (2,300), and exercise isn't added. The bank and Claude compute the same thing in two places (`index.html` and `lib/mcp.js`), so change both together.
 - **Calorie numbers from Claude are estimates** unless they come from USDA or you give them. The Food log shows them as fact, so trust them only as far as the description you gave.
 - **Deleted foods stay in storage as tombstones.** They're tiny, but they never go away unless you restore a backup without them.

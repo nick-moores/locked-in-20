@@ -388,7 +388,7 @@ function dayFoods(date){return Object.entries(S.foods||{}).filter(([,x])=>x.date
 // Deficit bank: calories still to burn toward the goal. Starts from a known point (baseLeft as of the END of
 // baseDate), then each later day with food logged adds (maintenance − calories eaten). Today counts live.
 // Days with nothing logged count for nothing, so the bank never assumes a day of zero eating.
-const DEF={maint:2300,goal:70000,baseDate:'2026-11-27',baseLeft:65500},KCAL_PER_LB=3500;
+const DEF={maint:2300,goal:70000,baseDate:'2026-11-27',baseLeft:69500},KCAL_PER_LB=3500;
 const dset=k=>S[k]??DEF[k];
 function deficitBank(){
   const maint=dset('maint'),today=iso(new Date()),days=[];let banked=0;

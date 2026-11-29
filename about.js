@@ -24,7 +24,7 @@ a way to connect the two (an “MCP” connector, the standard way to give Claud
 does it turned out to be surprisingly easy.</p>
 <p>It doesn’t replace the coaching app. It sits alongside it: it helps me track every small win and watch the
 consistency compound over 20 weeks. And it takes the friction out of logging food, because that honest accounting of
-what I’m eating is the whole ballgame.</p>
+what I’m eating is the whole ballgame. And it’s the first thing I want to stop doing when life gets busy.</p>
 <p>After two years of tracking, I find that each day of compliance doesn’t always feel like a win. So I built this
 tool to put points on the board every single day, and watch as I chip away at the calorie deficit I’d need to lose 20
 pounds.</p>
@@ -79,6 +79,24 @@ different pages).</p>
   // ---------- The technical version ----------
   const TECH = `
 <p class="ab-lede">The same story, with the actual parts named. Still no code required to follow it.</p>
+
+<p>I originally wanted to conversationally talk to Claude and have it log to my coaching app. But the app doesn’t
+expose an MCP server, nor are its logging APIs visible in a way that lets me roll my own MCP wrapper. I even went down
+the rabbit hole of proxying into my phone and monitoring web traffic. Trust me when I say <em>there wasn’t a good way
+to do it.</em> So I started exploring getting access to the Fatsecret API that the coaching tool uses, and to get the
+level of access you’d need would require approval from their team, who were probably all busy eating turkey with their
+family for Thanksgiving! That’s when I discovered that the USDA has a database and <strong>free API</strong> to access
+it. Claude and I pivoted from conversationally logging to my fitness app to building a running log on a Vercel site
+that I could easily update. Building my own tool that does it turned out to be surprisingly easy.</p>
+<p>It doesn’t replace my coaching app, but at least I will have a reference of what I’ve logged to read back from if
+I get behind in my coaching app.</p>
+<p>This project also built on patterns I’d already learned. Using Vercel for hosting came from my very first
+AI-assisted project: a Pokémon battling app I built with my kids this summer
+(${L('https://github.com/nick-moores/pokemon-battle', 'source')}, ${L('https://pokemon-battle-ashy.vercel.app/', 'live site')}).
+And I’d already built my own MCP wrapper around another service I need to “log” to regularly: YNAB, my budgeting app.
+I now do all my budgeting catch-up by voice, in quick check-ins with Claude
+(${L('https://github.com/nick-moores/ynab-claude-connector', 'public, shareable source')}; my own budget integration
+runs on a private repo and a private MCP server).</p>
 
 <h3>The tools</h3>
 <dl class="ab-tools">

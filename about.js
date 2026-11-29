@@ -19,11 +19,15 @@
 <p class="ab-lede">My coach asked how I made this. Short answer: I described it, and ${L(CLAUDE, 'Claude')} built it.</p>
 
 <h3>Why I built it</h3>
-<p>I want 20 weeks of real consistency: training, eating at 1,800, and not letting one rough day turn into a rough week.
-Every app I tried tracked calories or workouts, never the rules I actually care about. So I made one that does.</p>
+<p>The honest answer: I wanted to log food by just talking to Claude, straight into my fitness and coaching app. I
+looked for a way to connect the two (an “MCP” connector, the standard way to give Claude tools), and it wasn’t
+possible. Building my own tool that does it turned out to be surprisingly easy.</p>
+<p>Once I had my own, I built it around what I actually care about: 20 weeks of real consistency, training, eating at
+1,800, and not letting one rough day turn into a rough week.</p>
 
 <h3>I described it; Claude built it</h3>
-<p>I don’t write code. I told Claude what I wanted in plain English, like “I want a gong to ring when I hit 1,800
+<p>I didn’t write the code. I’ve built plenty of software over the years, but this time I told Claude what I
+wanted in plain English, like “I want a gong to ring when I hit 1,800
 calories.” It wrote the code and put it online, and I tried it on my phone. When something felt off, I said so and it
 fixed it.</p>
 

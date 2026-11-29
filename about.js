@@ -25,6 +25,13 @@ does it turned out to be surprisingly easy.</p>
 <p>It doesn’t replace the coaching app. It sits alongside it: it helps me track every small win and watch the
 consistency compound over 20 weeks. And it takes the friction out of logging food, because that honest accounting of
 what I’m eating is the whole ballgame.</p>
+<p>After two years of tracking, I find that each day of compliance doesn’t always feel like a win. So I built this
+tool to put points on the board every single day, and watch as I chip away at the calorie deficit I’d need to lose 20
+pounds.</p>
+<p>I’ve had some pretty serious weight fluctuations in my life, and don’t have a great relationship with the scale. But
+I know in my heart that <em>doing the right thing, again and again</em> will produce the result I care about,
+regardless of the number on the scale. <strong>I want to prove to myself that I can track every single win, put points
+on the board every day, watch the big number go down and the weeks stack up, and I WILL achieve my goal.</strong></p>
 
 <h3>I described it; Claude built it</h3>
 <p>I didn’t write the code. I’ve built plenty of software over the years, but this time I told Claude what I

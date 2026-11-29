@@ -29,16 +29,17 @@ what I’m eating is the whole ballgame.</p>
 <h3>I described it; Claude built it</h3>
 <p>I didn’t write the code. I’ve built plenty of software over the years, but this time I told Claude what I
 wanted in plain English, like “I want a gong to ring when I hit 1,800
-calories.” It wrote the code and put it online, and I tried it on my phone. When something felt off, I said so and it
+calories. I need to be able to celebrate every small win like a salesman celebrates closing each deal.” It wrote the code and put it online, and I tried it on my phone. When something felt off, I said so and it
 fixed it.</p>
 
-<h3>The three pieces that make it work</h3>
+<h3>The four pieces that make it work</h3>
 <ul class="ab-pieces">
   <li><strong>${L(CLAUDE, 'Claude')} is the builder.</strong> It turns a sentence like that one into a working app.</li>
   <li><strong>${L(GH, 'GitHub')} is the filing cabinet.</strong> It saves every version of the app, so nothing is ever lost and any
     change can be undone.</li>
   <li><strong>${L(VC, 'Vercel')} is the host.</strong> It turns the code into a real website with its own address. Every time
     Claude saves a change, the live site updates within seconds.</li>
+  <li><strong>I am the architect.</strong> I have the vision, I use these tools to safely execute and iterate on it.</li>
 </ul>
 ${flow([['I describe it', 'in plain English'], ['Claude builds it', 'writes the code'], ['GitHub saves it', 'every version kept'], ['Vercel publishes it', 'live in seconds']])}
 <p><strong>Together:</strong> describe what you want, and minutes later it’s a live site anyone can open. The hosting is free.</p>
@@ -56,14 +57,16 @@ ${flow([['I describe it', 'in plain English'], ['Claude builds it', 'writes the 
 
 <h3>The coolest part</h3>
 <p>For me, it’s logging food. I just describe what I ate in my own words, and it works phenomenally well. As I’m eating,
-I can send a quick voice note (“had 3 eggs and toast”). Or I take a picture of a recipe, weigh how much I had, and tell
+I can send a quick voice note (“I had my normal breakfast again”). Or I take a picture of a recipe, weigh how much I had, and tell
 Claude the grams.</p>
 <p>Claude looks up real nutrition numbers from the U.S. Department of Agriculture’s ${L(USDA, 'free food database')}
 (official government nutrition data, not guesses) and logs them straight into this tracker.</p>
 
 <h3>What you see as my coach</h3>
 <p>A read-only copy of everything: my weeks, sessions, food and the deficit bank. Nothing you tap changes it. The one
-thing left out is the private notes I write while riding out an urge.</p>
+thing left out is the private notes I write while riding out an urge (and yes, I was able to “borrow” Coach Eric’s
+urge surfing tool and make it my own. I needed one page to go to, and not have to remember 4 or 5 different tools on
+different pages).</p>
 `;
 
   // ---------- The technical version ----------
@@ -88,7 +91,7 @@ thing left out is the private notes I write while riding out an urge.</p>
 <p class="ab-cap">When I tap something in the tracker:</p>
 ${flow([['My phone or laptop', 'the page, with a full copy of the data'], ['Vercel', 'checks the passphrase'], ['Redis', 'the synced copy']])}
 <p class="ab-cap">When I tell Claude what I ate:</p>
-${flow([['Claude', '“had 3 eggs and toast”'], ['The connector', 'on Vercel, private link'], ['USDA', 'real numbers'], ['Redis', 'same storage']])}
+${flow([['Claude', '“had 25 g of coffee creamer plus my normal breakfast”'], ['The connector', 'on Vercel, private link'], ['USDA', 'real numbers'], ['Redis', 'same storage']])}
 <p>Every device keeps its own full copy and syncs a second or so after each change. When two devices edit the same
 thing, the newest edit wins. If the internet drops, the tracker keeps working and catches up later.</p>
 
@@ -106,7 +109,7 @@ thing, the newest edit wins. If the internet drops, the tracker keeps working an
 <p>The connector gives Claude a short list of tools: search USDA, log a food, save a regular (“my normal egg
 breakfast”), look up history, and check a day or week. Claude picks the closest USDA match and works out the grams.
 The server does the calorie math, so the numbers come from the database, not from Claude’s memory. When there’s no
-good match, Claude estimates and says so.</p>
+good match, Claude estimates and says so, and I can look at nutrition labels and quickly dictate what’s on them.</p>
 <p>Because it’s a conversation, the input can be anything Claude understands: a typed line, a voice note, or a photo of
 a recipe plus the weight of my portion. Claude reads the ingredients, works out my share of each in grams, and logs
 them through the same tools.</p>

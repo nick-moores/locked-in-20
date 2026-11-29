@@ -49,9 +49,11 @@ ${flow([['I describe it', 'in plain English'], ['Claude builds it', 'writes the 
 <p>Each of those was a conversation, not a project plan. Roughly 20 rounds of “make it do this” in four days.</p>
 
 <h3>The coolest part</h3>
-<p>I can text Claude “had 3 eggs and toast.” It looks up real nutrition numbers from the U.S. Department of
-Agriculture’s ${L(USDA, 'free food database')} (official government nutrition data, not guesses) and logs them straight into this
-tracker.</p>
+<p>For me, it’s logging food. I just describe what I ate in my own words, and it works phenomenally well. As I’m eating,
+I can send a quick voice note (“had 3 eggs and toast”). Or I take a picture of a recipe, weigh how much I had, and tell
+Claude the grams.</p>
+<p>Claude looks up real nutrition numbers from the U.S. Department of Agriculture’s ${L(USDA, 'free food database')}
+(official government nutrition data, not guesses) and logs them straight into this tracker.</p>
 
 <h3>What you see as my coach</h3>
 <p>A read-only copy of everything: my weeks, sessions, food and the deficit bank. Nothing you tap changes it. The one
@@ -99,6 +101,9 @@ thing, the newest edit wins. If the internet drops, the tracker keeps working an
 breakfast”), look up history, and check a day or week. Claude picks the closest USDA match and works out the grams.
 The server does the calorie math, so the numbers come from the database, not from Claude’s memory. When there’s no
 good match, Claude estimates and says so.</p>
+<p>Because it’s a conversation, the input can be anything Claude understands: a typed line, a voice note, or a photo of
+a recipe plus the weight of my portion. Claude reads the ingredients, works out my share of each in grams, and logs
+them through the same tools.</p>
 
 <h3>The workflow</h3>
 ${flow([['Describe', 'a change, in a sentence'], ['Claude Code', 'edits and tests it'], ['GitHub', 'commit and push'], ['Vercel', 'live in ~10 seconds'], ['My phone', 'try it for real']])}

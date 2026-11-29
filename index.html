@@ -113,6 +113,10 @@ header button:focus-visible{outline-color:var(--chalk)}
 .bank-days i.neg{background:var(--red)}.bank-days i.none{background:var(--line)}
 .bank-days b{display:block;color:var(--ink);font-size:12px;font-variant-numeric:tabular-nums}
 input#maint,input#goalK,input#baseLeft{width:110px}
+.planhelp{display:flex;justify-content:flex-end;margin-top:6px}
+.infob{background:transparent;border:0;color:var(--mute);font:inherit;font-size:14px;cursor:pointer;padding:6px 2px;min-height:32px}
+.planinfo{margin-top:8px;padding:12px 14px;border-radius:12px;background:var(--bg);font-size:15px;line-height:1.45}
+.planinfo p{margin:0 0 8px}.planinfo p:last-child{margin:0}
 .btn{min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);font-weight:700;cursor:pointer}
 .note{color:var(--mute);font-size:14px}
 .scroll{overflow-x:auto}
@@ -152,8 +156,13 @@ input#maint,input#goalK,input#baseLeft{width:110px}
     </div>
     <div class="note" id="wkSub" style="text-align:center;margin-top:4px"></div>
     <div class="seg" role="group" aria-label="Plan for this week">
-      <button id="pToken" aria-pressed="false">Token week</button>
-      <button id="pDrop" aria-pressed="false">Drop cloth</button>
+      <button id="pToken" aria-pressed="false" title="Lock-in week: all 4 sessions, all 3 runs, and enough days at 1,800. Hit all of it and the week locks in: +1 token (≈1 lb of fat).">Lock-in week</button>
+      <button id="pDrop" aria-pressed="false" title="Drop cloth: a planned week for when life gets messy. Eat around maintenance, keep moving, no token on the line, no guilt. Just keep going.">Drop cloth</button>
+    </div>
+    <div class="planhelp"><button class="infob" id="planInfoBtn" aria-expanded="false" aria-controls="planInfo">ⓘ What do these mean?</button></div>
+    <div class="planinfo" id="planInfo" hidden>
+      <p><strong>Lock-in week:</strong> go for it. All 4 sessions (upper, lower, full body, cross-train), all 3 runs, and at least <span class="needN">6</span> days at 1,800. Hit all of it and the week locks in: +1 token, about 1 lb of fat. Twenty of those is the goal.</p>
+      <p><strong>Drop cloth:</strong> a planned week for when life gets messy: travel, holidays, being sick. Eat around maintenance, keep moving, no token on the line, no guilt. It protects the floor while life gets messy. Just keep going.</p>
     </div>
     <h3>Lifting and cross-training</h3>
     <div class="chips" id="lifts"></div>
@@ -235,7 +244,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
       <label>Still to burn <input type="number" id="baseLeft" min="0" max="1000000" step="100"></label>
       <label>as of the end of <input type="date" id="baseDate"></label>
     </div>
-    <p class="note">A token needs a Token week, all 4 sessions, all 3 runs, and at least that many days at 1,800 calories. Your data is always saved in this browser. Connect below to sync it between devices.</p>
+    <p class="note">A token needs a Lock-in week, all 4 sessions, all 3 runs, and at least that many days at 1,800 calories. Your data is always saved in this browser. Connect below to sync it between devices.</p>
     <div class="set">
       <button class="btn" id="copy">Copy backup</button>
       <button class="btn" id="showRestore">Restore from backup</button>
@@ -374,13 +383,14 @@ function render(){
   const s=sess(w), dd=days(w);
   if(locked(w)){st.className='status ok';st.innerHTML=`Locked in. Token #${tm[cur]} earned.<span>One more pound of fat gone.</span>`}
   else if(w.plan==='drop'){st.className='status';st.innerHTML=`Drop cloth week.<span>Eat around maintenance, keep lifting and running, and don't stress.</span>`}
-  else if(w.plan==='token'){const left=[];if(s<7)left.push(`${7-s} session${7-s>1?'s':''}`);if(dd<S.need)left.push(`${S.need-dd} day${S.need-dd>1?'s':''} on target`);st.className='status';st.innerHTML=`Token week in progress.<span>Still to go: ${left.join(' and ')}.</span>`}
-  else{st.className='status';st.innerHTML=`No plan yet.<span>Sunday night, pick Token week or Drop cloth.</span>`}
+  else if(w.plan==='token'){const left=[];if(s<7)left.push(`${7-s} session${7-s>1?'s':''}`);if(dd<S.need)left.push(`${S.need-dd} day${S.need-dd>1?'s':''} on target`);st.className='status';st.innerHTML=`Lock-in week in progress.<span>Still to go: ${left.join(' and ')}.</span>`}
+  else{st.className='status';st.innerHTML=`No plan yet.<span>Sunday night, pick Lock-in week or Drop cloth.</span>`}
   const note=document.getElementById('note');if(document.activeElement!==note)note.value=w.note||'';
   document.getElementById('prev').disabled=cur===iso(monday(parse(S.start)));
   document.getElementById('logb').innerHTML=weekKeys().slice().reverse().map(k=>{const x=S.weeks[k]||{plan:null,s:[],d:[],note:''};const L=locked(x)&&x.plan;
-    return `<tr data-k="${k}" class="${k===cur?'cur ':''}${L?'lk':''}"><td>${fmt(parse(k),{month:'short',day:'numeric',year:'2-digit'})}</td><td>${x.plan==='token'?'<span class="pill t">Token</span>':x.plan==='drop'?'<span class="pill">Drop cloth</span>':'<span class="note">–</span>'}</td><td class="n">${(x.s||[]).filter(Boolean).length}/7</td><td class="n">${(x.d||[]).filter(Boolean).length}/7</td><td class="n">${tm[k]?'#'+tm[k]:''}</td><td class="hide note">${esc((x.note||'').slice(0,40))}</td></tr>`}).join('');
+    return `<tr data-k="${k}" class="${k===cur?'cur ':''}${L?'lk':''}"><td>${fmt(parse(k),{month:'short',day:'numeric',year:'2-digit'})}</td><td>${x.plan==='token'?'<span class="pill t">Lock-in</span>':x.plan==='drop'?'<span class="pill">Drop cloth</span>':'<span class="note">–</span>'}</td><td class="n">${(x.s||[]).filter(Boolean).length}/7</td><td class="n">${(x.d||[]).filter(Boolean).length}/7</td><td class="n">${tm[k]?'#'+tm[k]:''}</td><td class="hide note">${esc((x.note||'').slice(0,40))}</td></tr>`}).join('');
   document.getElementById('need').value=S.need;
+  for(const el of document.querySelectorAll('.needN'))el.textContent=S.need;
   document.getElementById('start').value=S.start;
   document.getElementById('maint').value=dset('maint');document.getElementById('goalK').value=dset('goal');
   document.getElementById('baseLeft').value=dset('baseLeft');document.getElementById('baseDate').value=dset('baseDate');
@@ -471,6 +481,7 @@ function renderFood(){
 
 function setPlan(p){if(readOnly)return;const w=wk(cur);w.plan=w.plan===p?null:p;changed(cur);render()}
 document.getElementById('pToken').addEventListener('click',()=>setPlan('token'));
+document.getElementById('planInfoBtn').addEventListener('click',e=>{const box=document.getElementById('planInfo'),open=box.hidden;box.hidden=!open;e.target.setAttribute('aria-expanded',open)});
 document.getElementById('pDrop').addEventListener('click',()=>setPlan('drop'));
 document.querySelector('main').addEventListener('click',e=>{
   const b=e.target.closest('.chip');if(b){if(readOnly)return;const w=wk(cur),i=+b.dataset.i;const arr=b.dataset.g==='s'?w.s:w.d;arr[i]=!arr[i];changed(cur);render();
@@ -507,7 +518,7 @@ function summaryDay(k){
 function summaryWeek(k){
   const mon=monday(parse(k)),w=S.weeks[iso(mon)]||{plan:null,s:[],d:[]},b=deficitBank(),lines=[];
   const names=['upper','lower','full body','cross-train','run 1','run 2','run 3'],done=names.filter((_,i)=>(w.s||[])[i]);
-  lines.push(`Week of ${fmt(mon)} – ${fmt(addD(mon,6))}: ${w.plan==='token'?'Token week':w.plan==='drop'?'Drop cloth':'no plan'}${locked(w)?' · LOCKED IN 🎉':''}`);
+  lines.push(`Week of ${fmt(mon)} – ${fmt(addD(mon,6))}: ${w.plan==='token'?'Lock-in week':w.plan==='drop'?'Drop cloth (planned break week)':'no plan'}${locked(w)?' · LOCKED IN 🎉':''}`);
   lines.push(`Sessions: ${done.length?done.join(', '):'none yet'} (${done.length}/7) · Days at 1,800: ${(w.d||[]).filter(Boolean).length}/7 (need ${S.need})`);
   let logged=0,sum={cal:0,p:0,c:0,f:0,fib:0};
   for(let i=0;i<7;i++){const d=addD(mon,i),key=iso(d),list=dayFoods(key),head=fmt(d,{weekday:'short',month:'short',day:'numeric'});

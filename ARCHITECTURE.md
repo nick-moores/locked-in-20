@@ -43,7 +43,7 @@ Data always lives in the browser's localStorage. When a device is connected with
   baseDate: "2026-11-27", baseLeft: 69500,           // …and the starting point: kcal still to burn as of the END of baseDate
   weeks: {
     "2026-11-30": {                                  // that week's Monday, local time
-      plan: "token" | "drop" | null,
+      plan: "token" | "drop" | null,                  // shown as "Lock-in week" / "Drop cloth"
       s: [7 booleans],   // 0 Upper, 1 Lower, 2 Full body, 3 Cross-train, 4–6 Runs 1–3
       d: [7 booleans],   // Mon … Sun at 1,800 calories
       note: "", u: 1764500000000
@@ -155,7 +155,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 
 | File | Owns |
 |---|---|
-| `index.html`: `locked()` | **The rule.** It's a Token week, all 7 items in `s` are checked, and `d` has at least `S.need` days. |
+| `index.html`: `locked()` | **The rule.** It's a Lock-in week (`plan: "token"` in the data), all 7 items in `s` are checked, and `d` has at least `S.need` days. |
 | `index.html`: `fresh` / `load` / `save` / `changed` / pending helpers / `app` | Local data: default data, localStorage, recording edits, and the only connection to `sync.js`. |
 | `index.html`: `render()` and the event listeners | Everything you see, and every way you can change `S`. |
 | `index.html`: `logDay()` / `celebrate()` | What the gong buttons and day chips log, and what the celebration says. |
@@ -173,6 +173,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 |---|---|
 | Change colors, fonts or spacing | `index.html`: the CSS variables in `:root` |
 | Move sections or change the mobile layout | `index.html`: the HTML in `<body>` and the `@media(max-width:600px)` rule |
+| Change the plan names or their ⓘ explanations | `index.html`: the `#pToken` / `#pDrop` button labels and `title`s, and the `#planInfo` text. The stored values stay `"token"` / `"drop"`. Also the plan labels in `summaryWeek()` and in `get_week` / `INSTRUCTIONS` in `lib/mcp.js`. |
 | Change what earns a token | `index.html`: `locked()` |
 | Add or rename a session type | `index.html`: `LIFTS`, the `7` in `locked()`, the run chips in `render()`. Also `seven()` in `sync.js` and `api/data.js`. Old data is stored by position, so plan a migration. |
 | Change the default Drop cloth weeks or default N | `index.html`: `fresh()`, and `fromServer()` in `sync.js` |

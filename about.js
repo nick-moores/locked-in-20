@@ -19,11 +19,12 @@
 <p class="ab-lede">My coach asked how I made this. Short answer: I described it, and ${L(CLAUDE, 'Claude')} built it.</p>
 
 <h3>Why I built it</h3>
-<p>The honest answer: I wanted to log food by just talking to Claude, straight into my fitness and coaching app. I
-looked for a way to connect the two (an “MCP” connector, the standard way to give Claude tools), and it wasn’t
-possible. Building my own tool that does it turned out to be surprisingly easy.</p>
-<p>Once I had my own, I built it around what I actually care about: 20 weeks of real consistency, training, eating at
-1,800, and not letting one rough day turn into a rough week.</p>
+<p>The honest answer: I wanted to log food by just talking to Claude and have it land in my coaching app. There wasn’t
+a way to connect the two (an “MCP” connector, the standard way to give Claude tools), and building my own tool that
+does it turned out to be surprisingly easy.</p>
+<p>It doesn’t replace the coaching app. It sits alongside it: it helps me track every small win and watch the
+consistency compound over 20 weeks. And it takes the friction out of logging food, because that honest accounting of
+what I’m eating is the whole ballgame.</p>
 
 <h3>I described it; Claude built it</h3>
 <p>I didn’t write the code. I’ve built plenty of software over the years, but this time I told Claude what I
@@ -48,7 +49,8 @@ ${flow([['I describe it', 'in plain English'], ['Claude builds it', 'writes the 
     show the same thing.</li>
   <li><strong>Nov 28</strong> The big day: the gong, the streak, the 5-minute urge-surfing tool, a coach view, food
     logging by talking to Claude, and the deficit bank.</li>
-  <li><strong>Nov 29</strong> Small fixes from actually using it, like tapping a food to change how much I had.</li>
+  <li><strong>Nov 29</strong> Small fixes from actually using it, like tapping a food to change how much I had. And
+    this page, because my coach asked how I built it.</li>
 </ol>
 <p>Each of those was a conversation, not a project plan. Roughly 20 rounds of “make it do this” in four days.</p>
 

@@ -74,6 +74,7 @@ input[type=password]{width:min(100%,320px)}
 .gongb{min-height:48px;padding:0 16px;border-radius:12px;border:2px solid var(--chalk);background:rgba(255,255,255,.1);color:var(--chalk);font-weight:800;cursor:pointer}
 .gongb.done{background:var(--chalk);color:var(--redk)}
 header button:focus-visible{outline-color:var(--chalk)}
+.aboutl{display:inline-block;margin:0 0 10px;color:var(--chalk);font-weight:700;font-size:15px;text-underline-offset:3px}
 .urgeb{margin-top:12px;min-height:52px;padding:0 20px;border-radius:12px;border:0;background:#151312;color:var(--chalk);font-weight:800;font-size:17px;cursor:pointer}
 .sb{position:sticky;top:0;z-index:31;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;background:#151312;color:var(--chalk);font-weight:700;font-size:15px;padding:8px 12px;text-align:center}
 .sb[hidden]{display:none}
@@ -139,6 +140,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
 <header class="band"><div class="wrap hero">
   <div>
     <h1>20 Locked-In Weeks</h1>
+    <a class="aboutl" href="#about">How I built this →</a>
     <div class="big" id="count">0<span style="font-size:.45em;opacity:.8"> / 20</span></div>
     <div class="sub" id="sub">tokens earned</div>
     <div class="syncline" id="syncLine" aria-live="polite"></div>
@@ -295,6 +297,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
 
 <script src="gong.js"></script>
 <script src="urge.js"></script>
+<script src="about.js"></script>
 <script>
 /* Owns: the token rules, the data in S, saving to localStorage, and drawing the page.
    Talks to: sync.js (loaded at the bottom) only through the `app` object. This file never calls the server.

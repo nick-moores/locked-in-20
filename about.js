@@ -7,11 +7,16 @@
   const KEY = 'locked-in-20-about';            // localStorage: 'short' | 'tech', the last version you read
 
   // A row of boxes joined by arrows. Wraps to a column on a phone.
+  // An outside link that opens in a new tab, so the tracker stays open behind it.
+  const L = (href, text) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
+  const CLAUDE = 'https://claude.ai', CODE = 'https://claude.com/product/claude-code', GH = 'https://github.com',
+    VC = 'https://vercel.com', UP = 'https://upstash.com', USDA = 'https://fdc.nal.usda.gov', MCP = 'https://modelcontextprotocol.io';
+
   const flow = steps => `<ol class="ab-flow">${steps.map(([t, s]) => `<li><strong>${t}</strong><span>${s}</span></li>`).join('')}</ol>`;
 
   // ---------- The short version ----------
   const SHORT = `
-<p class="ab-lede">My coach asked how I made this. Short answer: I described it, and Claude built it.</p>
+<p class="ab-lede">My coach asked how I made this. Short answer: I described it, and ${L(CLAUDE, 'Claude')} built it.</p>
 
 <h3>Why I built it</h3>
 <p>I want 20 weeks of real consistency: training, eating at 1,800, and not letting one rough day turn into a rough week.
@@ -24,10 +29,10 @@ fixed it.</p>
 
 <h3>The three pieces that make it work</h3>
 <ul class="ab-pieces">
-  <li><strong>Claude is the builder.</strong> It turns a sentence like that one into a working app.</li>
-  <li><strong>GitHub is the filing cabinet.</strong> It saves every version of the app, so nothing is ever lost and any
+  <li><strong>${L(CLAUDE, 'Claude')} is the builder.</strong> It turns a sentence like that one into a working app.</li>
+  <li><strong>${L(GH, 'GitHub')} is the filing cabinet.</strong> It saves every version of the app, so nothing is ever lost and any
     change can be undone.</li>
-  <li><strong>Vercel is the host.</strong> It turns the code into a real website with its own address. Every time
+  <li><strong>${L(VC, 'Vercel')} is the host.</strong> It turns the code into a real website with its own address. Every time
     Claude saves a change, the live site updates within seconds.</li>
 </ul>
 ${flow([['I describe it', 'in plain English'], ['Claude builds it', 'writes the code'], ['GitHub saves it', 'every version kept'], ['Vercel publishes it', 'live in seconds']])}
@@ -45,7 +50,7 @@ ${flow([['I describe it', 'in plain English'], ['Claude builds it', 'writes the 
 
 <h3>The coolest part</h3>
 <p>I can text Claude “had 3 eggs and toast.” It looks up real nutrition numbers from the U.S. Department of
-Agriculture’s free food database (official government nutrition data, not guesses) and logs them straight into this
+Agriculture’s ${L(USDA, 'free food database')} (official government nutrition data, not guesses) and logs them straight into this
 tracker.</p>
 
 <h3>What you see as my coach</h3>
@@ -59,16 +64,16 @@ thing left out is the private notes I write while riding out an urge.</p>
 
 <h3>The tools</h3>
 <dl class="ab-tools">
-  <dt>Claude Code</dt><dd>Claude working directly in the project’s files. I describe a change, and it edits the code,
+  <dt>${L(CODE, 'Claude Code')}</dt><dd>Claude working directly in the project’s files. I describe a change, and it edits the code,
     explains the trade-offs and publishes it.</dd>
-  <dt>GitHub</dt><dd>Stores the code and its full history. Every change is a “commit” with a one-line description, so
+  <dt>${L(GH, 'GitHub')}</dt><dd>Stores the code and its full history. Every change is a “commit” with a one-line description, so
     any version can be inspected or restored.</dd>
-  <dt>Vercel</dt><dd>Hosting. It watches the GitHub project and, on every change, publishes a new version of the site
+  <dt>${L(VC, 'Vercel')}</dt><dd>Hosting. It watches the GitHub project and, on every change, publishes a new version of the site
     in about 10 seconds. It also runs the app’s few small server functions.</dd>
-  <dt>Upstash Redis</dt><dd>A tiny database (added through Vercel) that holds the synced copy of my data.</dd>
-  <dt>USDA FoodData Central</dt><dd>The Department of Agriculture’s public nutrition database, used through its
+  <dt>${L(UP, 'Upstash Redis')}</dt><dd>A tiny database (added through Vercel) that holds the synced copy of my data.</dd>
+  <dt>${L(USDA, 'USDA FoodData Central')}</dt><dd>The Department of Agriculture’s public nutrition database, used through its
     free API: calories, macros and fiber per 100 g, plus portion sizes (“1 large egg = 50 g”).</dd>
-  <dt>MCP</dt><dd>Model Context Protocol, the standard way to give Claude tools. It’s how Claude can log food here.</dd>
+  <dt>${L(MCP, 'MCP')}</dt><dd>Model Context Protocol, the standard way to give Claude tools. It’s how Claude can log food here.</dd>
 </dl>
 
 <h3>How the pieces talk</h3>
@@ -130,6 +135,7 @@ does the work.</p>
 .ab-body h3{font-stretch:112%;font-weight:800;font-size:21px;line-height:1.2;color:var(--ink);margin:32px 0 8px}
 .ab-body p{margin:0 0 12px}
 .ab-body ul{padding-left:22px;margin:0 0 12px}.ab-body li{margin:0 0 8px}
+.ab-body a{color:inherit;text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:2px;text-underline-offset:3px}
 .ab-lede{font-size:20px;line-height:1.45;margin-top:18px!important}
 .ab-flow{list-style:none;padding:0;margin:16px 0;display:flex;flex-wrap:wrap;gap:22px}
 .ab-flow li{flex:1 1 120px;position:relative;margin:0;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);line-height:1.3}

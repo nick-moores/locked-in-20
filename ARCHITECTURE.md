@@ -6,6 +6,7 @@
 - `sync.js`: optional sync in the browser.
 - `gong.js`: the "ring the gong" celebration when you log a day at 1,800.
 - `urge.js`: the 5-minute urge-surfing tool (`#urge`) and the "Waves surfed" log.
+- `about.js`: the "How I built this" page (`#about`), with a short and a technical version.
 - `api/data.js`: the sync endpoint your devices use (passphrase-protected).
 - `api/mcp/[secret].js`: Claude's connector endpoint (MCP), mainly for logging food conversationally.
 - `lib/store.js`: the one place that reads and writes Upstash Redis, shared by both endpoints.
@@ -116,6 +117,8 @@ Sync also runs on page load, when the app comes back into view, when the device 
 
 **Ringing the gong** (the Yesterday / Today buttons in the red header): `logDay(date)` finds that date's week and weekday, ticks the day in `d` if it isn't already, calls `changed()` (so it saves and syncs like any edit), opens that week, then calls `celebrate()`. `celebrate()` writes the message (progress toward `S.need`, a newly locked token, or a note that the day is before your first week) and calls `window.ringGong()` in `gong.js`, which plays the sound, vibrates on Android and shows the overlay. Ticking a day chip on also calls `celebrate()`. Un-ticking never rings. A day before the first week is still saved, but doesn't count until First week is moved earlier in Settings.
 
+**Reading "How I built this":** the **How I built this →** link under the title sets the address to `#about`. `about.js` sees the `hashchange` and opens its full-screen page. It reads no tracker data, so it works the same in the coach view. The toggle swaps between `SHORT` and `TECH` and remembers the choice in localStorage (`locked-in-20-about`). × or Escape clears the address and closes it.
+
 **Surfing an urge:**
 1. The **Riding an urge?** button in the header sets the address to `#urge`; a saved `…/#urge` link does the same.
 2. `urge.js` sees the `hashchange` and opens its full-screen overlay at the welcome screen.
@@ -190,6 +193,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | Change the "days rung" counter or the streak | `index.html`: in `render()`, `rung` counts every ticked day in `S.weeks`, including weeks before First week. `streak` counts consecutive ticked days back from today, starting from yesterday if today isn't ticked yet, since today isn't over. The pills are `#gongCount` and `#streak` in `.gstats`. |
 | Change what the celebration says or when it rings | `index.html`: `celebrate()`, `logDay()` and the day-chip branch of the `<main>` click listener |
 | Change urge-surfing wording, triggers, feelings or tips | `urge.js`: `TRIGGERS`, `FEELINGS`, `COACHING` and `CHOICES` at the top. A new trigger or choice also needs its name added to `cleanUrge()` in `api/data.js` and to the restore cleanup in `index.html`. |
+| Change the "How I built this" page | `about.js`: the `SHORT` and `TECH` strings (plain HTML), `flow()` for the boxes-and-arrows diagrams, `CSS` for the look. The header link is `.aboutl` in `index.html`. |
 | Change the urge timer length or night hours | `urge.js`: `SECONDS` and `isNight()` |
 | Change the Waves surfed card | `urge.js`: `renderLog()`, plus the `#waves` section in `index.html` |
 | Change the deficit bank's maths, defaults or look | `index.html`: `DEF`, `deficitBank()`, `renderBank()`, the `.bank-*` CSS. Keep `deficitBank()` in `lib/mcp.js` matching. |

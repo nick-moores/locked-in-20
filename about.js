@@ -68,12 +68,14 @@ I can send a quick voice note (“I had my normal breakfast again”). Or I take
 Claude the grams.</p>
 <p>Claude looks up real nutrition numbers from the U.S. Department of Agriculture’s ${L(USDA, 'free food database')}
 (official government nutrition data, not guesses) and logs them straight into this tracker.</p>
-<p>It shines with food that doesn’t fit a logging app. Say I have a slice of a custom pizza from Blaze Pizza with my own
-toppings. I just describe the slice. Claude looks up each ingredient in Blaze’s published nutrition information, falls
-back to other cited sources or USDA figures straight from the database where that falls short, and tells me when a
-number is an estimate. At the end of the day, I know that slice was right around 250 calories, and I keep moving.</p>
-<p>In a normal logging app, I’d have to build a custom food for that meal, which is a pain in the butt. More likely I’d
-pick something close-ish and probably underestimate. This is a good-faith estimate I can get behind.</p>
+<p>Another great situation for logging what you ate with Claude: I can say I ate a slice of something with exact
+ingredients from Blaze Pizza, and it will look for things on my behalf in the Blaze nutritional database, and fall back
+to other cited estimates, other studies, or other USDA figures straight from the API, without me having to do all that
+work. And at the end of the day, it helps me know that that slice was right around 250 calories, and to just keep
+moving.</p>
+<p>If I had to make a custom food for that meal in my logging app, it would have been a pain in the butt, and I would
+have maybe found something close-ish and potentially underestimated. But this at least is a good-faith estimate that I
+can get behind.</p>
 
 <h3>What you see as my coach</h3>
 <p>A read-only copy of everything: my weeks, sessions, food and the deficit bank. Nothing you tap changes it. The one

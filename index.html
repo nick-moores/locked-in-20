@@ -450,7 +450,7 @@ function deficitBank(){
     if(!list.length){days.push({k,logged:false});continue}
     const eaten=list.reduce((t,[,x])=>t+(x.cal||0),0),def=maint-eaten;banked+=def;days.push({k,logged:true,eaten,def})}
   const goal=dset('goal'),left=dset('baseLeft')-banked;
-  return{maint,goal,left,done:goal-left,days,today:days.find(x=>x.k===today)};
+  return{maint,goal,left,done:goal-left,days,today:days.find(x=>x.k===today&&x.logged)};
 }
 function renderBank(){
   const b=deficitBank(),left=Math.max(0,b.left),pct=Math.max(0,Math.min(100,b.done/b.goal*100));

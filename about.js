@@ -46,7 +46,7 @@ fixed it.</p>
     change can be undone.</li>
   <li><strong>${L(VC, 'Vercel')} is the host.</strong> It turns the code into a real website with its own address. Every time
     Claude saves a change, the live site updates within seconds.</li>
-  <li><strong>I am the architect.</strong> I have the vision, I use these tools to safely execute and iterate on it.</li>
+  <li><strong>I am the architect, I am the product manager, I am the primary user.</strong> I have the vision, I use these tools to safely execute and iterate on it.</li>
 </ul>
 ${flow([['I describe it', 'in plain English'], ['Claude builds it', 'writes the code'], ['GitHub saves it', 'every version kept'], ['Vercel publishes it', 'live in seconds']])}
 <p><strong>Together:</strong> describe what you want, and minutes later it’s a live site anyone can open. The hosting is free.</p>

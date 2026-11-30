@@ -106,6 +106,7 @@ header button:focus-visible{outline-color:var(--chalk)}
 .fedit .fg{width:96px;height:44px}
 .fedit .fprev{font-weight:700}.fedit .fprev small{font-weight:400;color:var(--mute)}
 [data-readonly] .fdel,[data-readonly] .fadd,[data-readonly] .fedit{display:none}
+.cheer{margin:16px 0 0;font-size:16px;color:var(--mute);text-align:center}
 .fcopy{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #cpBox textarea{min-height:180px;font:14px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;margin-top:8px}
 .fadd{margin-top:14px}.fadd form{margin-top:10px;border-top:1px solid var(--line);padding-top:12px}
@@ -195,6 +196,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
       <button class="iconb" id="fNext" aria-label="Next day">›</button>
     </div>
     <div id="fBody"></div>
+    <p class="cheer" id="cheer" aria-live="polite"></p>
     <div class="fcopy">
       <button class="btn" id="cpDay">Copy day for coach</button>
       <button class="btn" id="cpWeek">Copy week</button>
@@ -478,8 +480,12 @@ function renderBank(){
       return `<div><b>${x.logged?(x.def>=0?'':'+')+fnum(Math.abs(x.def)):'—'}</b><i class="${!x.logged?'none':x.def<0?'neg':''}" style="height:${h}px"></i>${fmt(d,{weekday:'short'})}</div>`}).join('')}</div>`:''}`;
 }
 
+const CHEERS=["✅ You're all caught up. Go enjoy the rest of your day.", "📭 Nothing left to log. That's a good place to be.", "🧮 Inbox zero, but for calories. Impressive.", "🙌 You showed up. The scale can wait.", "🌅 Today's done. Tomorrow's just a fresh page.", "📋 No more tasks. Your coach would be proud, probably.", "🥗 Every bite accounted for. Sleep well.", "🌙 Day's wrapped. Nothing else to do but keep going.", "🏦 You're caught up, and the deficit bank noticed.", "🔔 Logged, counted, done. Enjoy the quiet.", "👍 All set for today. Nice work.", "💪 Nothing new. Just you, being consistent.", "📈 Done for the day. The bank is a little fuller.", "🛌 You're all set. Put the phone down and rest.", "🌱 Nothing left on the list. Small wins stack up.", "⏭️ That's everything. The compounding continues tomorrow.", "👀 All caught up. No need to check again.", "🙏 Today is handled. Future you says thanks.", "🏁 You've reached the bottom of the feed. Good stuff down here.", "⚖️ No more entries pending. The bank is holding steady.", "🎉 You're caught up. Go do something fun.", "🏋️ The day is logged and the weights are lifted. Rest up.", "🤝 Nothing more to add. You kept the promise.", "✨ All done for today. Consistency looks good on you.", "🧾 Complete. Your calorie accountant is off the clock.", "🫡 You've seen everything. So has the bank.", "🛋️ Caught up. You don't have to do anything else today.", "🥇 That's the whole day. Well done, honestly.", "💻 All the entries are in. Time to close the laptop.", "🎈 You're caught up. The gong is cheering quietly somewhere.", "🐶 Baxter is proud of you.", "🧒 Your kids are learning from you.", "💛 Aleesa is proud of you."];
+// One line per day, picked by the date so it stays the same all day. Shown under the Food log totals.
+const cheerFor=k=>{let h=0;for(const c of k)h=(h*31+c.charCodeAt(0))>>>0;return CHEERS[h%CHEERS.length]};
 function renderFood(){
   const d=parse(foodDay),today=iso(new Date()),list=dayFoods(foodDay);
+  document.getElementById('cheer').textContent=cheerFor(foodDay);
   document.getElementById('fDay').textContent=(foodDay===today?'Today · ':foodDay===iso(addD(new Date(),-1))?'Yesterday · ':'')+fmt(d,{weekday:'short',month:'short',day:'numeric'});
   const tot=list.reduce((t,[,x])=>({cal:t.cal+(x.cal||0),p:t.p+(x.p||0),c:t.c+(x.c||0),f:t.f+(x.f||0),fib:t.fib+(x.fib||0)}),{cal:0,p:0,c:0,f:0,fib:0});
   const pct=Math.min(100,tot.cal/TARGET*100),left=TARGET-tot.cal;

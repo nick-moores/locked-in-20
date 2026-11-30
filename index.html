@@ -324,6 +324,8 @@ S.urges=S.urges||{};   // urge-surfing sessions (urge.js); older saves don't hav
 S.foods=S.foods||{};   // food entries, usually logged through Claude (lib/mcp.js); {date,t,name,cal,p,c,f,fib,meal,src,deleted,u}
 S.saved=S.saved||{};   // saved foods (regulars), per serving; managed through Claude
 const TARGET=1800;     // daily calorie target shown in the food log
+const PROTEIN={min:135,aim:150};   // protein goal: at least 135 g, aiming for 150. Never decides the win; calories do.
+const LB_SEEN='locked-in-20-lb-seen';   // localStorage: how many whole pounds this device has already celebrated
 
 // Pending = keys changed on this device but not yet confirmed by the server: week keys, 'settings',
 // or '*' (replace the whole account with this device). Kept here, not in sync.js, so edits made
@@ -447,6 +449,17 @@ function celebrate(date,k,again){
   else if(tm[k])detail=`${when} at 1,800. Week locked in: token #${tm[k]}!`;
   else if(w.plan==='token')detail=n>=S.need?`${when} at 1,800. That's ${n} days, enough for the week. Finish your sessions to lock it in.`:`${when} at 1,800. ${n} of ${S.need} days this week.`;
   else detail=`${when} at 1,800. ${n} day${n>1?'s':''} this week.`;
+  // The day's own numbers, when food was logged: fat gone, share of the goal, protein (a bonus, not the bar).
+  const b=deficitBank(),dk=iso(date),day=b.days.find(x=>x.k===dk&&x.logged),extra=[];
+  if(day&&day.def>0)extra.push(`−${(day.def/KCAL_PER_LB).toFixed(2)} lb of fat gone · ${(day.def/b.goal*100).toFixed(1)}% of the goal`);
+  const prot=dayFoods(dk).reduce((t,[,x])=>t+(x.p||0),0);
+  if(day)extra.push(prot>=PROTEIN.aim?`Protein ${fnum(prot)} g: aim hit 💪`:prot>=PROTEIN.min?`Protein ${fnum(prot)} g: past ${PROTEIN.min} ✓`:`Protein ${fnum(prot)} g. Still a win: calories decide it.`);
+  if(dk===iso(new Date()))extra.push(`Kitchen's closed. 🍽️`);
+  if(extra.length)detail+='\n\n'+extra.join('\n');
+  // A full pound banked since this device last celebrated one: this gong becomes the pound gong.
+  const lbs=Math.floor(Math.max(0,b.done)/KCAL_PER_LB);let seen=0;try{seen=+localStorage.getItem(LB_SEEN)||0}catch(e){}
+  if(lbs>seen){try{localStorage.setItem(LB_SEEN,String(lbs))}catch(e){}
+    window.ringGong({title:`POUND #${lbs}: GONE!`,detail:`${fnum(lbs*KCAL_PER_LB)} calories banked. ${Math.max(0,Math.round(b.goal/KCAL_PER_LB)-lbs)} to go.\n\n`+detail});return}
   window.ringGong({title:again?'GONG! Again!':'GONG!',detail});
 }
 
@@ -493,7 +506,7 @@ function renderFood(){
     ?`<p class="note" style="margin-top:12px">Nothing logged for this day. Tell Claude what you ate, like “2 eggs and toast for breakfast”, and it shows up here.</p>`
     :`<div class="fbar${left<0?' over':''}" role="img" aria-label="${fnum(tot.cal)} of ${fnum(TARGET)} calories"><span style="width:${pct}%"></span></div>
       <div class="ftot">${fnum(tot.cal)} of ${fnum(TARGET)} cal · ${left>=0?fnum(left)+' left':fnum(-left)+' over'}</div>
-      <div class="fmac">Protein ${fnum(tot.p)} g · Carbs ${fnum(tot.c)} g · Fat ${fnum(tot.f)} g · Fiber ${fnum(tot.fib)} g</div>
+      <div class="fmac">Protein ${fnum(tot.p)} g of ${PROTEIN.aim}${tot.p>=PROTEIN.aim?' ✓':tot.p>=PROTEIN.min?` (past ${PROTEIN.min} ✓)`:''} · Carbs ${fnum(tot.c)} g · Fat ${fnum(tot.f)} g · Fiber ${fnum(tot.fib)} g</div>
       <ul class="flist">${list.map(([id,x])=>`<li${openFood===id?' class="fopen"':''}><div class="fn"><button type="button" class="fopenb" data-id="${id}" aria-expanded="${openFood===id}" title="Change the amount">${esc(x.name)}<small>${[x.meal?x.meal[0].toUpperCase()+x.meal.slice(1):'',x.p!=null?`P ${fnum(x.p)}`:'',x.c!=null?`C ${fnum(x.c)}`:'',x.f!=null?`F ${fnum(x.f)}`:'',x.fib!=null?`Fib ${fnum(x.fib)}`:'',x.src?.startsWith('usda:')?'USDA':x.src?.startsWith('saved:')?'Saved':''].filter(Boolean).join(' · ')}</small></button></div>
         <span class="fc">${fnum(x.cal)}</span><button class="fdel" data-id="${id}" aria-label="Delete ${esc(x.name)}">×</button></li>${openFood===id&&!readOnly?editorHtml(id,x):''}`).join('')}</ul>`+(readOnly?'':`<p class="note fhint">Tap an item to change servings or grams.</p>`);
 }

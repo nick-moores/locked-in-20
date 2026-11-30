@@ -55,7 +55,7 @@
 .gong-stage svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .gong-ring{position:absolute;left:50%;top:58%;width:56%;aspect-ratio:1;border:3px solid rgba(251,247,241,.7);border-radius:50%;transform:translate(-50%,-50%) scale(.6);opacity:0}
 .gong-t{font-stretch:125%;font-weight:800;font-size:clamp(54px,15vw,104px);line-height:.95;letter-spacing:.02em}
-.gong-d{font-size:clamp(17px,4.6vw,21px);max-width:30ch;line-height:1.4;opacity:.95}
+.gong-d{font-size:clamp(17px,4.6vw,21px);max-width:30ch;line-height:1.4;opacity:.95;white-space:pre-line}
 .gong-tap{font-size:13px;opacity:.6;margin-top:10px}
 @media(prefers-reduced-motion:no-preference){
   .gong-ov.go{animation:gong-in .25s ease-out}
@@ -115,6 +115,6 @@
     void el.offsetWidth;            // restart the animations if the gong is rung again
     el.classList.add('go');
     clearTimeout(timer);
-    timer = setTimeout(() => { el.hidden = true; el.classList.remove('go'); }, 4200);
+    timer = setTimeout(() => { el.hidden = true; el.classList.remove('go'); }, /^POUND/.test(title) ? 7000 : 5200);
   };
 })();

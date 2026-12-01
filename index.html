@@ -227,7 +227,8 @@ input#maint,input#goalK,input#baseLeft{width:110px}
           <h4>A saved food or meal</h4>
           <div class="set">
             <select id="fSaved" aria-label="Saved food"></select>
-            <label>× <input type="number" class="fnum" id="fServ" min="0.25" max="100" step="0.25" value="1" aria-label="Servings"></label>
+            <input type="number" class="fnum" id="fServ" min="0.25" max="100" step="0.25" value="1" aria-label="Amount">
+            <select id="fUnit" aria-label="Servings or grams"><option value="serv">servings</option><option value="g">grams</option></select>
             <button class="btn" type="button" id="fAddSaved">Add</button>
           </div>
           <div class="note" id="fSavedPrev"></div>
@@ -542,7 +543,8 @@ const gramsIn=name=>{const m=[...String(name).matchAll(/(\d+(?:\.\d+)?) ?g(?=\)|
 const baseOf=x=>x.b||{name:x.name,cal:x.cal,p:x.p,c:x.c,f:x.f,fib:x.fib,g:gramsIn(x.name)};
 const qStr=q=>String(Math.round(q*100)/100);
 function scaled(b,q){const k=v=>v==null?null:r1(v*q);
-  return{name:(q===1?b.name:`${b.name} × ${qStr(q)}${b.g?`, ${Math.round(b.g*q)} g total`:''}`).slice(0,120),cal:Math.round(b.cal*q),p:k(b.p),c:k(b.c),f:k(b.f),fib:k(b.fib)}}
+  const byWeight=b.g&&/, \d+(?:\.\d+)? g$/.test(b.name);   // "Name, 25 g" entries just change the weight
+  return{name:(q===1?b.name:byWeight?b.name.replace(/, \d+(?:\.\d+)? g$/,`, ${Math.round(b.g*q)} g`):`${b.name} × ${qStr(q)}${b.g?`, ${Math.round(b.g*q)} g total`:''}`).slice(0,120),cal:Math.round(b.cal*q),p:k(b.p),c:k(b.c),f:k(b.f),fib:k(b.fib)}}
 function editorHtml(id,x){const b=baseOf(x),q=x.q||1,n=scaled(b,q);
   return `<li class="fedit" data-id="${id}">
     <div class="row"><span class="lbl">Servings</span><span class="fstep"><button type="button" data-act="minus" aria-label="One fewer">−</button><input type="number" class="fq" inputmode="decimal" min="0.25" max="100" step="0.25" value="${qStr(q)}" aria-label="Servings"><button type="button" data-act="plus" aria-label="One more">+</button></span>
@@ -650,9 +652,22 @@ function renderAddForm(){
   document.getElementById('fWhen').textContent='Adds to '+document.getElementById('fDay').textContent.replace(/ · /,', ');
   previewSaved();
 }
+// Amount for the picked saved food: servings, or grams when the saved food knows its weight per serving.
+// Returns how many servings that is (n) and the grams eaten (g, or null).
+function savedAmount(){
+  const x=(S.saved||{})[document.getElementById('fSaved').value],v=+document.getElementById('fServ').value||0;
+  const byG=document.getElementById('fUnit').value==='g'&&x&&!x.items&&x.grams>0;
+  return{x,v,byG,n:byG?v/x.grams:v,g:byG?v:x&&x.grams?x.grams*v:null};
+}
+// Grams only makes sense for a saved food with a weight per serving; otherwise the switch hides.
+function syncUnit(){
+  const x=(S.saved||{})[document.getElementById('fSaved').value],u=document.getElementById('fUnit'),inp=document.getElementById('fServ');
+  const can=!!(x&&!x.items&&x.grams>0);u.hidden=!can;if(!can&&u.value==='g'){u.value='serv';inp.value=1}
+  const g=u.value==='g';inp.min=g?1:0.25;inp.step=g?1:0.25;inp.max=g?5000:100;
+}
 function previewSaved(){
-  const x=(S.saved||{})[document.getElementById('fSaved').value],n=+document.getElementById('fServ').value||0;
-  document.getElementById('fSavedPrev').textContent=x&&n>0?`${x.items?x.items.map(i=>i.name).join(' + ')+' ':''}= ${fnum(x.cal*n)} cal${x.p!=null?` · P ${fnum(x.p*n)}`:''}${x.c!=null?` · C ${fnum(x.c*n)}`:''}${x.f!=null?` · F ${fnum(x.f*n)}`:''}${x.fib!=null?` · Fib ${fnum(x.fib*n)}`:''}`:'';
+  syncUnit();const {x,n,byG,g}=savedAmount();
+  document.getElementById('fSavedPrev').textContent=x&&n>0?`${x.items?x.items.map(i=>i.name).join(' + ')+' ':''}${byG?`${fnum(g)} g (${r1(n)} × ${x.serving}) `:''}= ${fnum(x.cal*n)} cal${x.p!=null?` · P ${fnum(x.p*n)}`:''}${x.c!=null?` · C ${fnum(x.c*n)}`:''}${x.f!=null?` · F ${fnum(x.f*n)}`:''}${x.fib!=null?` · Fib ${fnum(x.fib*n)}`:''}`:'';
 }
 function addFood(entry){const id=newId();S.foods[id]={date:foodDay,t:Date.now(),meal:document.getElementById('fMeal').value||null,deleted:false,src:null,...entry};changed('food:'+id);render();return S.foods[id]}
 const fMsg=t=>{document.getElementById('fMsg').textContent=t};
@@ -660,15 +675,19 @@ document.getElementById('fAddToggle').addEventListener('click',e=>{const f=docum
   e.target.textContent=open?'Close':'+ Add food';if(open){document.getElementById('fMeal').value=mealNow();fMsg('');renderAddForm()}});
 document.getElementById('fSaved').addEventListener('change',previewSaved);
 document.getElementById('fServ').addEventListener('input',previewSaved);
+document.getElementById('fUnit').addEventListener('change',e=>{const x=(S.saved||{})[document.getElementById('fSaved').value],inp=document.getElementById('fServ'),v=+inp.value||0;
+  if(x&&x.grams>0&&v>0)inp.value=e.target.value==='g'?Math.round(v*x.grams):r1(v/x.grams);previewSaved()});
 document.getElementById('fAddSaved').addEventListener('click',()=>{if(readOnly)return;
-  const sid=document.getElementById('fSaved').value,x=(S.saved||{})[sid],n=+document.getElementById('fServ').value;
-  if(!x)return fMsg('Pick a saved food.');if(!(n>0&&n<=100))return fMsg('Servings must be more than 0.');
+  const sid=document.getElementById('fSaved').value,{x,v,n,byG,g}=savedAmount();
+  if(!x)return fMsg('Pick a saved food.');
+  if(byG?!(v>0&&v<=5000):!(v>0&&v<=100))return fMsg(byG?'Grams must be more than 0.':'Servings must be more than 0.');
   const k=v=>v==null?null:r1(v*n);
   if(x.items){   // a saved meal: one entry per item (same as Claude's log_food)
     for(const part of x.items)addFood({name:n===1?part.name:`${part.name} (× ${r1(n)})`,cal:Math.round(part.cal*n),p:k(part.p),c:k(part.c),f:k(part.f),fib:k(part.fib),src:'saved:'+sid});
     document.getElementById('fServ').value=1;previewSaved();return fMsg(`Added ${x.name} (${x.items.length} items): ${fnum(x.cal*n)} cal.`)}
-  const e=addFood({name:`${x.name} (${r1(n)} × ${x.serving}${x.grams?`, ${Math.round(x.grams*n)} g`:''})`,cal:Math.round(x.cal*n),p:k(x.p),c:k(x.c),f:k(x.f),fib:k(x.fib),src:'saved:'+sid});
-  document.getElementById('fServ').value=1;previewSaved();fMsg(`Added ${e.name}: ${fnum(e.cal)} cal.`)});
+  const e=addFood({name:byG?`${x.name}, ${fnum(g)} g`:`${x.name} (${r1(n)} × ${x.serving}${x.grams?`, ${Math.round(x.grams*n)} g`:''})`,cal:Math.round(x.cal*n),p:k(x.p),c:k(x.c),f:k(x.f),fib:k(x.fib),src:'saved:'+sid,
+    ...(byG?{q:r1(n*1000)/1000,b:{name:`${x.name}, ${fnum(x.grams)} g`,cal:x.cal,p:x.p,c:x.c,f:x.f,fib:x.fib,g:x.grams}}:{})});
+  document.getElementById('fServ').value=byG?x.grams:1;previewSaved();fMsg(`Added ${e.name}: ${fnum(e.cal)} cal.`)});
 document.getElementById('fForm').addEventListener('submit',ev=>{ev.preventDefault();if(readOnly)return;
   const name=document.getElementById('fName').value.trim(),cal=document.getElementById('fCal').value;
   if(!name)return fMsg('Add a name for what you ate.');

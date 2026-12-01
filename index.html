@@ -119,6 +119,19 @@ header button:focus-visible{outline-color:var(--chalk)}
 .bank-bar{height:16px;border-radius:99px;background:var(--bg);overflow:hidden;margin:14px 0 6px}
 .bank-bar span{display:block;height:100%;background:var(--red);border-radius:99px}
 .bank-today{margin-top:12px;font-weight:700}.bank-today span{display:block;font-weight:400;color:var(--mute);font-size:14px}
+.ms{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.ms-big{font-size:clamp(26px,7vw,34px);font-weight:800}.ms-unit{color:var(--mute)}
+.ms-sub{margin-top:4px}.ms-bar span{background:var(--ok)}
+.ms-butter{color:var(--mute);font-size:15px;display:inline-block}
+.ms-butter.pop{animation:ms-butter .9s ease}
+@keyframes ms-butter{30%{transform:scale(1.12);color:var(--ink)}}
+.ms-shelf{margin-top:10px}.ms-shelf summary{cursor:pointer;font-weight:700}
+.ms-shelf ul{list-style:none;padding:0;margin:10px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.ms-shelf li{border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center;font-size:13px;opacity:.45;filter:grayscale(1)}
+.ms-shelf li.got{opacity:1;filter:none}
+.ms-shelf .ms-e{display:block;font-size:28px}.ms-shelf b{display:block;font-weight:600}.ms-shelf small{color:var(--mute)}
+.ms-note{margin-top:8px}
+@media (prefers-reduced-motion:reduce){.ms-butter.pop{animation:none}}
 .bank-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:16px;align-items:end}
 .bank-days div{text-align:center;font-size:12px;color:var(--mute)}
 .bank-days i{display:block;margin:0 auto 4px;width:70%;border-radius:6px 6px 2px 2px;background:var(--ok);min-height:3px}
@@ -298,6 +311,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
 </div></main>
 
 <script src="gong.js"></script>
+<script src="milestones.js"></script>
 <script src="urge.js"></script>
 <script src="about.js"></script>
 <script>
@@ -459,8 +473,8 @@ function celebrate(date,k,again){
   // A full pound banked since this device last celebrated one: this gong becomes the pound gong.
   const lbs=Math.floor(Math.max(0,b.done)/KCAL_PER_LB);let seen=0;try{seen=+localStorage.getItem(LB_SEEN)||0}catch(e){}
   if(lbs>seen){try{localStorage.setItem(LB_SEEN,String(lbs))}catch(e){}
-    window.ringGong({title:`POUND #${lbs}: GONE!`,detail:`${fnum(lbs*KCAL_PER_LB)} calories banked. ${Math.max(0,Math.round(b.goal/KCAL_PER_LB)-lbs)} to go.\n\n`+detail});return}
-  window.ringGong({title:again?'GONG! Again!':'GONG!',detail});
+    window.ringGong({title:`POUND #${lbs}: GONE!`,detail:`${fnum(lbs*KCAL_PER_LB)} calories banked. ${Math.max(0,Math.round(b.goal/KCAL_PER_LB)-lbs)} to go.\n\n`+detail,onClose:checkReveal});return}
+  window.ringGong({title:again?'GONG! Again!':'GONG!',detail,onClose:checkReveal});
 }
 
 // Food log card: one day's entries (not deleted), totals vs TARGET. Entries mostly arrive from Claude via sync.
@@ -480,6 +494,10 @@ function deficitBank(){
   const goal=dset('goal'),left=dset('baseLeft')-banked;
   return{maint,goal,left,done:goal-left,days,today:days.find(x=>x.k===today&&x.logged)};
 }
+// Fat burned as objects (milestones.js), from the same days as the bank. Reveals wait during a Drop cloth week.
+const fatBurned=b=>window.milestones.compute(b,{baseDate:dset('baseDate'),baseLeft:dset('baseLeft')});
+const revealHeld=()=>(S.weeks[iso(monday(new Date()))]||{}).plan==='drop';
+function checkReveal(){if(!window.milestones||readOnly)return false;return window.milestones.maybeReveal(fatBurned(deficitBank()),{held:revealHeld()})}
 function renderBank(){
   const b=deficitBank(),left=Math.max(0,b.left),pct=Math.max(0,Math.min(100,b.done/b.goal*100));
   const t=b.today,last=b.days.slice(-7),maxBar=Math.max(b.maint,...last.filter(x=>x.logged).map(x=>Math.abs(x.def)));
@@ -490,7 +508,9 @@ function renderBank(){
     <div class="bank-today">${!t?'Today: nothing logged yet.':t.def>=0?`Today so far: ${fnum(t.def)} banked`:`Today so far: ${fnum(-t.def)} over maintenance`}
       <span>${!t?`Log what you eat and today’s deficit (${fnum(b.maint)} maintenance minus what you eat) comes off the total.`:`${fnum(b.maint)} maintenance − ${fnum(t.eaten)} eaten. Every calorie you don’t eat stays in the bank.`}</span></div>
     ${last.length?`<div class="bank-days" aria-label="Daily deficit, last ${last.length} days">${last.map(x=>{const d=parse(x.k),h=x.logged?Math.max(4,Math.round(Math.abs(x.def)/maxBar*70)):4;
-      return `<div><b>${x.logged?(x.def>=0?'':'+')+fnum(Math.abs(x.def)):'—'}</b><i class="${!x.logged?'none':x.def<0?'neg':''}" style="height:${h}px"></i>${fmt(d,{weekday:'short'})}</div>`}).join('')}</div>`:''}`;
+      return `<div><b>${x.logged?(x.def>=0?'':'+')+fnum(Math.abs(x.def)):'—'}</b><i class="${!x.logged?'none':x.def<0?'neg':''}" style="height:${h}px"></i>${fmt(d,{weekday:'short'})}</div>`}).join('')}</div>`:''}
+    ${window.milestones?window.milestones.html(fatBurned(b)):''}`;
+  if(window.milestones)window.milestones.afterRender(fatBurned(b));
 }
 
 const CHEERS=["✅ You're all caught up. Go enjoy the rest of your day.", "📭 Nothing left to log. That's a good place to be.", "🧮 Inbox zero, but for calories. Impressive.", "🙌 You showed up. The scale can wait.", "🌅 Today's done. Tomorrow's just a fresh page.", "📋 No more tasks. Your coach would be proud, probably.", "🥗 Every bite accounted for. Sleep well.", "🌙 Day's wrapped. Nothing else to do but keep going.", "🏦 You're caught up, and the deficit bank noticed.", "🔔 Logged, counted, done. Enjoy the quiet.", "👍 All set for today. Nice work.", "💪 Nothing new. Just you, being consistent.", "📈 Done for the day. The bank is a little fuller.", "🛌 You're all set. Put the phone down and rest.", "🌱 Nothing left on the list. Small wins stack up.", "⏭️ That's everything. The compounding continues tomorrow.", "👀 All caught up. No need to check again.", "🙏 Today is handled. Future you says thanks.", "🏁 You've reached the bottom of the feed. Good stuff down here.", "⚖️ No more entries pending. The bank is holding steady.", "🎉 You're caught up. Go do something fun.", "🏋️ The day is logged and the weights are lifted. Rest up.", "🤝 Nothing more to add. You kept the promise.", "✨ All done for today. Consistency looks good on you.", "🧾 Complete. Your calorie accountant is off the clock.", "🫡 You've seen everything. So has the bank.", "🛋️ Caught up. You don't have to do anything else today.", "🥇 That's the whole day. Well done, honestly.", "💻 All the entries are in. Time to close the laptop.", "🎈 You're caught up. The gong is cheering quietly somewhere.", "🐶 Baxter is proud of you.", "🧒 Your kids are learning from you.", "💛 Aleesa is proud of you."];
@@ -541,7 +561,7 @@ document.querySelector('main').addEventListener('click',e=>{
 });
 document.getElementById('prev').addEventListener('click',()=>{cur=iso(addD(parse(cur),-7));render()});
 document.querySelector('.gongs').addEventListener('click',e=>{const g=e.target.closest('.gongb');if(g)logDay(addD(new Date(),-g.dataset.ago))});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')render()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){render();checkReveal()}});
 document.getElementById('urgeBtn').addEventListener('click',()=>{location.hash='urge'});   // urge.js opens on #urge   // keeps Today/Yesterday right after midnight
 document.getElementById('next').addEventListener('click',()=>{cur=iso(addD(parse(cur),7));render()});
 document.getElementById('fPrev').addEventListener('click',()=>{foodDay=iso(addD(parse(foodDay),-1));render()});
@@ -681,6 +701,7 @@ const app={
   onChange(){}
 };
 render();
+checkReveal();
 if(window.initUrge)window.initUrge(app);
 // Sync is optional: if sync.js can't load (offline, file://), the tracker still works.
 import('./sync.js').then(m=>m.start(app)).catch(err=>{console.warn('Sync unavailable:',err);

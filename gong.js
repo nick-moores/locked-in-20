@@ -4,7 +4,7 @@
    Talks to: nothing. index.html and urge.js call window.ringGong({ title, detail, quiet }) and don't care how it's done.
    If this file fails to load, logging still works; there's just no ceremony. */
 (function () {
-  let audio = null;
+  let audio = null, onClose = null;   // onClose: called once when the overlay closes (tap or timeout)
 
   // A gong is a bright mallet thump plus a cluster of inharmonic tones that "bloom" up in pitch and ring out.
   // volume: 1 = full ceremony, lower for late at night.
@@ -84,6 +84,8 @@
   </g></svg>`;
 
   let ov = null, timer = null;
+  // Hides the overlay, then runs the caller's onClose once (e.g. a milestone reveal waiting behind the gong).
+  function close() { if (!ov || ov.hidden) return; ov.hidden = true; ov.classList.remove('go'); clearTimeout(timer); const f = onClose; onClose = null; if (f) f(); }
   function overlay() {
     if (ov) return ov;
     const style = document.createElement('style');
@@ -96,7 +98,6 @@
     ov.setAttribute('aria-live', 'assertive');
     ov.innerHTML = `<div class="gong-stage">${SVG}<span class="gong-ring"></span><span class="gong-ring"></span><span class="gong-ring"></span></div>
       <div class="gong-t"></div><div class="gong-d"></div><div class="gong-tap">Tap to close</div>`;
-    const close = () => { ov.hidden = true; ov.classList.remove('go'); clearTimeout(timer); };
     ov.addEventListener('click', close);
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !ov.hidden) close(); });
     document.body.appendChild(ov);
@@ -104,7 +105,7 @@
   }
 
   // quiet: true plays it softly (used by urge.js late at night so it doesn't wake anyone).
-  window.ringGong = function ({ title = 'GONG!', detail = '', quiet = false } = {}) {
+  window.ringGong = function ({ title = 'GONG!', detail = '', quiet = false, onClose: after = null } = {}) {
     try { playGong(quiet ? 0.2 : 1); } catch (e) { console.warn('Gong sound failed:', e); }
     if (navigator.vibrate) navigator.vibrate(quiet ? [40] : [70, 50, 140]);
     const el = overlay();
@@ -115,6 +116,7 @@
     void el.offsetWidth;            // restart the animations if the gong is rung again
     el.classList.add('go');
     clearTimeout(timer);
-    timer = setTimeout(() => { el.hidden = true; el.classList.remove('go'); }, /^POUND/.test(title) ? 7000 : 5200);
+    onClose = after;
+    timer = setTimeout(close, /^POUND/.test(title) ? 7000 : 5200);
   };
 })();

@@ -555,7 +555,9 @@ document.getElementById('pToken').addEventListener('click',()=>setPlan('token'))
 document.getElementById('planInfoBtn').addEventListener('click',e=>{const box=document.getElementById('planInfo'),open=box.hidden;box.hidden=!open;e.target.setAttribute('aria-expanded',open)});
 document.getElementById('pDrop').addEventListener('click',()=>setPlan('drop'));
 document.querySelector('main').addEventListener('click',e=>{
-  const b=e.target.closest('.chip');if(b){if(readOnly)return;const w=wk(cur),i=+b.dataset.i;const arr=b.dataset.g==='s'?w.s:w.d;arr[i]=!arr[i];changed(cur);render();
+  const b=e.target.closest('.chip');if(b){if(readOnly)return;const w=wk(cur),i=+b.dataset.i;const arr=b.dataset.g==='s'?w.s:w.d;arr[i]=!arr[i];
+    if(b.dataset.g==='s'){const t=iso(new Date());w.sd=w.sd||Array(7).fill(null);w.sd[i]=arr[i]&&iso(monday(new Date()))===cur?t:null}
+    changed(cur);render();
     if(b.dataset.g==='d'&&arr[i])celebrate(addD(parse(cur),i),cur,false);return}
   const r=e.target.closest('tr[data-k]');if(r){cur=r.dataset.k;render();window.scrollTo({top:0,behavior:'smooth'})}
 });
@@ -588,13 +590,26 @@ function dayLines(k,indent){
     out.push(`${indent}${MEAL_NAME[m]}: `+items.map(([,x])=>`${x.name} — ${fnum(x.cal)} cal${x.p!=null?`, P ${fnum(x.p)}`:''}`).join('; '))}
   return out;
 }
+// Copy day: a chat-ready summary for the coach: gong, food vs budget, protein vs goal, workouts that day
+// (sessions ticked on that date) and the week so far, meals, the deficit, and fat burned as an object.
+const SESSION_NAMES=['Upper body','Lower body','Full body','Cross-train','Run 1','Run 2','Run 3'];
 function summaryDay(k){
-  const list=dayFoods(k),d=parse(k),b=deficitBank(),w=S.weeks[iso(monday(d))],gong=!!(w&&w.d[(d.getDay()+6)%7]);
-  const head=fmt(d,{weekday:'short',month:'short',day:'numeric'});
-  if(!list.length)return `${head}: nothing logged.`;
-  const t=dayTotals(list),def=b.maint-t.cal;
-  return [`${head}: ${fnum(t.cal)} cal (budget ${fnum(TARGET)}) · ${macroLine(t)}${gong?' · 🔔 on target':''}`,...dayLines(k,''),
-    `Deficit: ${def>=0?fnum(def):'−'+fnum(-def)} (maintenance ${fnum(b.maint)}) · ${fnum(Math.max(0,b.left))} cal left to burn toward the goal`].join('\n');
+  const list=dayFoods(k),d=parse(k),b=deficitBank(),mon=iso(monday(d)),w=S.weeks[mon]||{plan:null,s:[],d:[],sd:[]},i=(d.getDay()+6)%7;
+  const gong=!!(w.d||[])[i],t=dayTotals(list),out=[];
+  out.push(`${fmt(d,{weekday:'short',month:'short',day:'numeric'})}${gong?' · 🔔 Rang the gong':''}`);
+  if(list.length){const left=TARGET-t.cal;
+    out.push(`Ate ${fnum(t.cal)} of ${fnum(TARGET)} cal (${left>=0?fnum(left)+' under':fnum(-left)+' over'}) · Protein ${fnum(t.p)} g (goal ${PROTEIN.min}–${PROTEIN.aim}) · Carbs ${fnum(t.c)} g · Fat ${fnum(t.f)} g · Fiber ${fnum(t.fib)} g`)}
+  else out.push('Food: nothing logged.');
+  const today=SESSION_NAMES.filter((_,j)=>(w.s||[])[j]&&(w.sd||[])[j]===k),done=SESSION_NAMES.filter((_,j)=>(w.s||[])[j]);
+  out.push(`Workouts: ${today.length?today.join(', '):'none ticked this day'}`);
+  const plan=w.plan==='token'?'Lock-in week':w.plan==='drop'?'Drop cloth week':'Week';
+  out.push(`${plan} so far: ${done.length} of 7 sessions${done.length?` (${done.join(', ').toLowerCase()})`:''} · ${(w.d||[]).filter(Boolean).length} of ${w.plan==='token'?S.need:7} days at ${fnum(TARGET)}`);
+  if(list.length){out.push('',...dayLines(k,''))}
+  const day=b.days.find(x=>x.k===k&&x.logged),extra=[];
+  if(day)extra.push(`Deficit: ${day.def>=0?fnum(day.def):'−'+fnum(-day.def)} (maintenance ${fnum(b.maint)})`);
+  if(window.milestones){const m=fatBurned(b);extra.push(`Fat burned so far: ${(Math.floor(m.lb*10)/10).toFixed(1)} lb${m.current?`, ${m.current.object} ${m.current.emoji}`:''}${m.next?` (next: ${m.next.object})`:''}`)}
+  if(extra.length)out.push('',extra.join(' · '));
+  return out.join('\n');
 }
 function summaryWeek(k){
   const mon=monday(parse(k)),w=S.weeks[iso(mon)]||{plan:null,s:[],d:[]},b=deficitBank(),lines=[];
@@ -675,7 +690,7 @@ document.getElementById('doRestore').addEventListener('click',()=>{if(readOnly)r
   // Normalize every week so a hand-edited or older backup can't break render(), and stamp it as the newest edit.
   const now=Date.now(),weeks={};
   for(const [k,w] of Object.entries(p.weeks)){if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||!w)continue;
-    weeks[k]={plan:w.plan==='token'||w.plan==='drop'?w.plan:null,s:Array.from({length:7},(_,i)=>!!(w.s||[])[i]),d:Array.from({length:7},(_,i)=>!!(w.d||[])[i]),note:String(w.note||''),u:now}}
+    weeks[k]={plan:w.plan==='token'||w.plan==='drop'?w.plan:null,s:Array.from({length:7},(_,i)=>!!(w.s||[])[i]),d:Array.from({length:7},(_,i)=>!!(w.d||[])[i]),sd:Array.from({length:7},(_,i)=>/^\d{4}-\d{2}-\d{2}$/.test((w.sd||[])[i]||'')?w.sd[i]:null),note:String(w.note||''),u:now}}
   const urges={},lvl=x=>(x>=1&&x<=10)?Math.round(x):null;
   for(const [id,x] of Object.entries(p.urges||{})){if(!/^[a-z0-9]{4,40}$/.test(id)||!x||!+x.t)continue;
     urges[id]={t:+x.t,strength:lvl(x.strength),trigger:['habit','feeling','now','unsure','hungry'].includes(x.trigger)?x.trigger:null,feeling:x.feeling?String(x.feeling).slice(0,40):null,

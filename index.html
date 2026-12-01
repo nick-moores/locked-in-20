@@ -432,7 +432,10 @@ function render(){
   // so if today isn't logged yet the streak counts back from yesterday.
   const hit=d=>{const x=S.weeks[iso(monday(d))];return !!(x&&x.d[(d.getDay()+6)%7])};
   let day=new Date(),streak=0;if(!hit(day))day=addD(day,-1);while(hit(day)){streak++;day=addD(day,-1)}
-  document.getElementById('streak').textContent=`🔥 ${streak}-day streak`;
+  // Best streak ever: the longest run of consecutive rung days across every week on record.
+  const allRung=[];for(const [k,x] of Object.entries(S.weeks))(x.d||[]).forEach((on,i)=>{if(on)allRung.push(iso(addD(parse(k),i)))});
+  allRung.sort();let best=0,run=0,prev=null;for(const k of allRung){run=prev&&iso(addD(parse(prev),1))===k?run+1:1;best=Math.max(best,run);prev=k}
+  document.getElementById('streak').textContent=`🔥 ${streak}-day streak${best>streak?` · best ${best}`:best>1?' · your best':''}`;
   renderFood();
   renderAddForm();
   renderBank();

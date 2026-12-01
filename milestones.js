@@ -61,11 +61,13 @@
       ${m.next ? `<div class="bank-bar ms-bar" role="img" aria-label="${Math.round(m.pct)} percent of the way to ${esc(m.next.object)}"><span style="width:${m.pct}%"></span></div>` : ''}
       <div class="ms-butter" id="msButter">🧈 ${m.sticks} stick${m.sticks === 1 ? '' : 's'} of butter burned</div>
       <details class="ms-shelf"><summary>Trophy shelf · ${m.reached.length} of ${LADDER.length}</summary><ul>${shelf}</ul></details>
-      <p class="note ms-note">Fat burned from your calorie log (3,500 cal per lb), not a weigh-in.</p></div>`;
+      <p class="note ms-note">Fat burned from your calorie log (3,500 cal per lb), not a weigh-in. Today counts once you ring the gong.</p></div>`;
   }
 
   // A quiet pulse on the butter line when a new stick has been added since this device last looked.
   function afterRender(m) {
+    const top = m.reached.length ? m.reached[m.reached.length - 1].lb : 0;
+    if ((+store.get(SEEN) || 0) > top) store.set(SEEN, top);
     const was = +store.get(BUTTER) || 0;
     if (m.sticks > was && was > 0) { const el = document.getElementById('msButter'); if (el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); } }
     if (m.sticks !== was) store.set(BUTTER, m.sticks);

@@ -2,6 +2,7 @@
   "name": "locked-in-20",
   "private": true,
   "description": "20 Locked-In Weeks tracker. The page is plain files (no build); these dependencies are only for the MCP server in api/mcp.",
+  "license": "MIT",
   "type": "module",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

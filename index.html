@@ -29,7 +29,20 @@ h1{font-stretch:112%;font-weight:800;font-size:clamp(30px,5vw,46px);line-height:
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:28px;align-items:center}
 .wallet{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .tok{aspect-ratio:1;border-radius:50%;border:2px dashed rgba(255,255,255,.55);display:grid;place-items:center;font-weight:800;font-stretch:112%;font-size:clamp(14px,2.4vw,20px);color:rgba(255,255,255,.6)}
-.tok.on{border:0;background:radial-gradient(circle at 35% 30%,#fff 0,#f3ede4 45%,#d9cfc2 100%);color:var(--redk);box-shadow:0 3px 0 var(--redk),inset 0 0 0 5px rgba(158,47,29,.18)}
+.tok{position:relative;overflow:hidden}
+.tok.t1{border-color:rgba(240,176,128,.7)}.tok.t2{border-color:rgba(226,232,238,.75)}.tok.t3{border-color:rgba(255,214,96,.75)}
+.tok.plat{border-color:rgba(255,255,255,.85);font-size:clamp(18px,3.4vw,28px)}
+.tok.plat:not(.on){opacity:.75;filter:grayscale(1)}
+.tok.on{border:0}
+.tok.on.t1{background:radial-gradient(circle at 35% 30%,#f6cfa6 0,#c98451 48%,#8a4f26 100%);color:#4a2410;box-shadow:0 3px 0 #5b2f14,inset 0 0 0 4px rgba(255,255,255,.2)}
+.tok.on.t2{background:radial-gradient(circle at 35% 30%,#fff 0,#d3d9df 45%,#8e979f 100%);color:#2f3a44;box-shadow:0 3px 0 #59626b,inset 0 0 0 4px rgba(255,255,255,.35)}
+.tok.on.t3{background:radial-gradient(circle at 35% 30%,#fff6c8 0,#f2c63e 45%,#b8860b 100%);color:#5a3d00;box-shadow:0 3px 0 #7a5800,inset 0 0 0 4px rgba(255,255,255,.3)}
+.tok.on.plat{background:linear-gradient(135deg,#ffffff 0%,#d9e0e8 25%,#f1eeff 45%,#cfe3ee 65%,#ffffff 85%);color:#2c3440;
+  box-shadow:0 3px 0 #7d8794,0 0 0 3px rgba(255,255,255,.7),0 0 22px rgba(255,255,255,.9)}
+@media(prefers-reduced-motion:no-preference){
+  .tok.on.t3::after,.tok.on.plat::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.75) 50%,transparent 65%);transform:translateX(-120%);animation:tok-shine 4.5s ease-in-out infinite}
+  .tok.on.plat::after{animation-duration:2.6s}
+  @keyframes tok-shine{0%,60%{transform:translateX(-120%)}100%{transform:translateX(120%)}}}
 @media(prefers-reduced-motion:no-preference){.tok.new{animation:pop .5s ease-out}@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.12)}100%{transform:scale(1)}}}
 main .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,3vw,28px);margin-bottom:22px}
 h2{font-stretch:112%;font-weight:800;font-size:26px;line-height:1.1;margin:0}
@@ -368,6 +381,16 @@ function tokenMap(){const m={};let n=0;for(const k of weekKeys()){const w=S.week
 
 let cur=(()=>{const now=monday(new Date()),st=monday(parse(S.start));return iso(now<st?st:now)})();
 let lastCount=null;
+// Trophy tiers for tokens. The last one is the platinum trophy for the whole goal.
+const TIERS=[{from:1,cls:'t1',name:'Bronze',emoji:'🥉'},{from:6,cls:'t2',name:'Silver',emoji:'🥈'},{from:11,cls:'t3',name:'Gold',emoji:'🥇'},{from:20,cls:'plat',name:'Platinum',emoji:'🏆'}];
+const tierOf=k=>TIERS.filter(t=>k>=t.from).pop();
+let pendingTier=null;
+function tierText({tier,n}){const next=TIERS[TIERS.indexOf(tier)+1];
+  if(tier.cls==='plat')return{title:'PLATINUM! 🏆',head:'Platinum trophy!',detail:`All ${GOAL} weeks locked in. About ${GOAL} lb of fat, gone for good.`};
+  return{title:`${tier.name.toUpperCase()} TIER!`,head:`${tier.name} tier unlocked!`,detail:`Token #${n}${n===1?', your first':''}. ${next.from-n} more ${next.from-n===1?'week':'weeks'} to ${next.name.toLowerCase()}.`}}
+// Shows the waiting tier-up, then calls after() when it's closed. Returns false when there's nothing to show.
+function showTier(after){if(!pendingTier||!window.milestones)return false;const p=pendingTier,t=tierText(p);pendingTier=null;
+  window.milestones.celebrate({emoji:p.tier.emoji,title:t.head,detail:t.detail,onClose:after});return true}
 // Read-only (coach) mode: sync.js turns it on when connected with the view passphrase. Remembered so it applies
 // immediately on the next visit, before sync has loaded. Controls are disabled in render(); handlers also refuse.
 const VIEWER='locked-in-20-viewer';
@@ -400,7 +423,10 @@ function render(){
   const tm=tokenMap(), n=Object.keys(tm).length, w=wk(cur), d0=parse(cur);
   document.getElementById('count').firstChild.nodeValue=String(n);
   document.getElementById('sub').textContent=`tokens earned · about ${n} lb of fat · ${Math.max(0,GOAL-n)} to go`;
-  document.getElementById('wallet').innerHTML=Array.from({length:GOAL},(_,i)=>`<div class="tok${i<n?' on':''}${lastCount!==null&&i>=lastCount&&i<n?' new':''}" aria-label="Token ${i+1}${i<n?' earned':''}">${i+1}</div>`).join('');
+  document.getElementById('wallet').innerHTML=Array.from({length:GOAL},(_,i)=>{const t=tierOf(i+1);
+    return `<div class="tok ${t.cls}${i<n?' on':''}${lastCount!==null&&i>=lastCount&&i<n?' new':''}" aria-label="${t.name} token ${i+1}${i<n?', earned':''}">${t.cls==='plat'?'🏆':i+1}</div>`}).join('');
+  // A token that starts a new tier (#1 bronze, #6 silver, #11 gold, #20 platinum) gets its own moment.
+  if(lastCount!==null&&n>lastCount){const hit=TIERS.filter(t=>t.from>lastCount&&t.from<=n).pop();if(hit)pendingTier={tier:hit,n}}
   lastCount=n;
   document.getElementById('wk').textContent=`${fmt(d0)} – ${fmt(addD(d0,6))}`;
   const thisMon=iso(monday(new Date()));
@@ -479,7 +505,8 @@ function celebrate(date,k,again){
   if(seen>lbs){seen=lbs;try{localStorage.setItem(LB_SEEN,String(lbs))}catch(e){}}
   if(lbs>seen){try{localStorage.setItem(LB_SEEN,String(lbs))}catch(e){}
     window.ringGong({title:`POUND #${lbs}: GONE!`,detail:`${fnum(lbs*KCAL_PER_LB)} calories banked. ${Math.max(0,Math.round(b.goal/KCAL_PER_LB)-lbs)} to go.\n\n`+detail,onClose:checkReveal});return}
-  window.ringGong({title:again?'GONG! Again!':'GONG!',detail,onClose:checkReveal});
+  const tierUp=pendingTier?tierText(pendingTier):null;
+  window.ringGong({title:tierUp?tierUp.title:again?'GONG! Again!':'GONG!',detail,onClose:()=>{if(!showTier(checkReveal))checkReveal()}});
 }
 
 // Food log card: one day's entries (not deleted), totals vs TARGET. Entries mostly arrive from Claude via sync.
@@ -572,7 +599,7 @@ document.querySelector('main').addEventListener('click',e=>{
   const b=e.target.closest('.chip');if(b){if(readOnly)return;const w=wk(cur),i=+b.dataset.i;const arr=b.dataset.g==='s'?w.s:w.d;arr[i]=!arr[i];
     if(b.dataset.g==='s'){const t=iso(new Date());w.sd=w.sd||Array(7).fill(null);w.sd[i]=arr[i]&&iso(monday(new Date()))===cur?t:null}
     changed(cur);render();
-    if(b.dataset.g==='d'&&arr[i])celebrate(addD(parse(cur),i),cur,false);return}
+    if(b.dataset.g==='d'&&arr[i])celebrate(addD(parse(cur),i),cur,false);else showTier();return}
   const r=e.target.closest('tr[data-k]');if(r){cur=r.dataset.k;render();window.scrollTo({top:0,behavior:'smooth'})}
 });
 document.getElementById('prev').addEventListener('click',()=>{cur=iso(addD(parse(cur),-7));render()});

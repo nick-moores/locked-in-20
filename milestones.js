@@ -76,7 +76,7 @@
   // The newest object reached that this device hasn't revealed yet (only the highest one if several).
   const pending = m => { const seen = +store.get(SEEN) || 0, r = m.reached.filter(t => t.lb > seen); return r[r.length - 1] || null; };
 
-  let ov = null;
+  let ov = null, after = null;   // after: called once when the overlay is closed
   function overlay() {
     if (ov) return ov;
     const st = document.createElement('style');
@@ -96,10 +96,20 @@
     document.head.appendChild(st);
     ov = document.createElement('div');
     ov.className = 'ms-ov'; ov.hidden = true; ov.setAttribute('role', 'status'); ov.setAttribute('aria-live', 'assertive');
-    ov.addEventListener('click', () => { ov.hidden = true; });
+    ov.addEventListener('click', () => { ov.hidden = true; const f = after; after = null; if (f) f(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov && !ov.hidden) ov.hidden = true; });
     document.body.appendChild(ov);
     return ov;
+  }
+  // A card on the confetti overlay: { emoji, title, detail, onClose }. Used for milestones and token tiers.
+  function show({ emoji, title, detail, onClose = null }) {
+    const el = overlay(), colors = ['#f6c344', '#ff7a59', '#7bd88f', '#6cc4ff', '#ffffff', '#e58cff'];
+    const confetti = Array.from({ length: 48 }, (_, i) =>
+      `<i style="left:${(i * 37) % 100}%;background:${colors[i % colors.length]};animation-duration:${2.4 + (i % 7) * 0.35}s;animation-delay:${(i % 9) * 0.12}s"></i>`).join('');
+    el.innerHTML = `${confetti}<div class="ms-obj" aria-hidden="true">${emoji}</div><div class="ms-t">${esc(title)}</div>
+      <div class="ms-d">${esc(detail)}</div><div class="ms-tap">Tap to close</div>`;
+    after = onClose; el.hidden = false;
+    if (navigator.vibrate) navigator.vibrate([60, 40, 60, 40, 160]);
   }
   function reveal(t, m) {
     const el = overlay(), colors = ['#f6c344', '#ff7a59', '#7bd88f', '#6cc4ff', '#ffffff', '#e58cff'];
@@ -123,5 +133,5 @@
     return true;
   }
 
-  window.milestones = { LADDER, compute, html, afterRender, maybeReveal, hasPending: m => !!pending(m) };
+  window.milestones = { LADDER, compute, html, afterRender, maybeReveal, celebrate: show, hasPending: m => !!pending(m) };
 })();

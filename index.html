@@ -125,7 +125,9 @@ header button:focus-visible{outline-color:var(--chalk)}
 .fadd{margin-top:14px}.fadd form{margin-top:10px;border-top:1px solid var(--line);padding-top:12px}
 .fadd h4{margin:12px 0 6px;font-size:14px;color:var(--mute);font-weight:700}
 .fadd .set{gap:8px}.fadd input[type=text]{flex:1 1 220px}.fadd input.fnum{width:84px}
-.fadd select{max-width:100%}.fadd .note{margin-top:6px}
+.fadd select{max-width:100%}
+.fadd input[type=search]{width:100%;font:16px inherit;font-family:inherit;min-height:44px;padding:6px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);margin-bottom:6px}
+#fSavedCount:empty{display:none}.fadd .note{margin-top:6px}
 .bank-big{font-stretch:112%;font-weight:800;font-size:clamp(44px,10vw,68px);line-height:1;margin:10px 0 2px;font-variant-numeric:tabular-nums}
 .bank-unit{display:block;font-size:17px;font-weight:700;color:var(--mute);margin-top:6px;font-stretch:100%}
 .bank-sub{color:var(--mute);font-size:15px;margin-top:4px}
@@ -238,6 +240,8 @@ input#maint,input#goalK,input#baseLeft{width:110px}
         </select></label><span class="note" id="fWhen"></span></div>
         <div id="fSavedBox">
           <h4>A saved food or meal</h4>
+          <input type="search" id="fSavedQ" placeholder="Search saved foods" aria-label="Search saved foods" autocomplete="off" enterkeyhint="search">
+          <div class="note" id="fSavedCount" aria-live="polite"></div>
           <div class="set">
             <select id="fSaved" aria-label="Saved food"></select>
             <input type="number" class="fnum" id="fServ" min="0.25" max="100" step="0.25" value="1" aria-label="Amount">
@@ -680,10 +684,18 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const r1=n=>Math.round(n*10)/10;
 const mealNow=()=>{const h=new Date().getHours();return h<11?'breakfast':h<15?'lunch':h<20?'dinner':'snack'};
 const liveSaved=()=>Object.entries(S.saved||{}).filter(([,x])=>!x.deleted).sort((a,b)=>a[1].name.localeCompare(b[1].name));
+// Saved-food search: every word typed must appear in the name, the serving, or a saved meal's items.
+// Case, accents and punctuation are ignored, so "tjs ginger" finds "TJ's Mini Gingerbread People".
+const fold=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const savedMatch=(x,q)=>{const hay=fold([x.name,x.serving,...(x.items||[]).map(i=>i.name)].join(' ')),hayTight=hay.replace(/ /g,'');
+  return fold(q).split(' ').filter(Boolean).every(w=>hay.includes(w)||hayTight.includes(w))};
 function renderAddForm(){
-  const sel=document.getElementById('fSaved'),keep=sel.value,list=liveSaved();
-  document.getElementById('fSavedBox').hidden=!list.length;
+  const sel=document.getElementById('fSaved'),keep=sel.value,all=liveSaved(),q=document.getElementById('fSavedQ').value;
+  const list=q.trim()?all.filter(([,x])=>savedMatch(x,q)):all;
+  document.getElementById('fSavedBox').hidden=!all.length;
+  document.getElementById('fSavedCount').textContent=!q.trim()?'':list.length?`${list.length} of ${all.length} saved foods`:`No saved food matches “${q.trim()}”.`;
   sel.innerHTML=list.map(([id,x])=>`<option value="${id}">${esc(x.name)} (${x.items?`meal: ${x.items.length} items`:esc(x.serving)})</option>`).join('');
+  sel.disabled=!list.length;document.getElementById('fAddSaved').disabled=!list.length;
   if(list.some(([id])=>id===keep))sel.value=keep;
   document.getElementById('fWhen').textContent='Adds to '+document.getElementById('fDay').textContent.replace(/ · /,', ');
   previewSaved();
@@ -708,8 +720,9 @@ function previewSaved(){
 function addFood(entry){const id=newId();S.foods[id]={date:foodDay,t:Date.now(),meal:document.getElementById('fMeal').value||null,deleted:false,src:null,...entry};changed('food:'+id);render();return S.foods[id]}
 const fMsg=t=>{document.getElementById('fMsg').textContent=t};
 document.getElementById('fAddToggle').addEventListener('click',e=>{const f=document.getElementById('fForm'),open=f.hidden;f.hidden=!open;e.target.setAttribute('aria-expanded',open);
-  e.target.textContent=open?'Close':'+ Add food';if(open){document.getElementById('fMeal').value=mealNow();fMsg('');renderAddForm()}});
+  e.target.textContent=open?'Close':'+ Add food';if(open){document.getElementById('fMeal').value=mealNow();document.getElementById('fSavedQ').value='';fMsg('');renderAddForm()}});
 document.getElementById('fSaved').addEventListener('change',previewSaved);
+document.getElementById('fSavedQ').addEventListener('input',renderAddForm);
 document.getElementById('fServ').addEventListener('input',previewSaved);
 document.getElementById('fUnit').addEventListener('change',e=>{const x=(S.saved||{})[document.getElementById('fSaved').value],inp=document.getElementById('fServ'),v=+inp.value||0;
   if(x&&x.grams>0&&v>0)inp.value=e.target.value==='g'?Math.round(v*x.grams):r1(v/x.grams);previewSaved()});

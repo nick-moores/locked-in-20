@@ -61,6 +61,10 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px soli
 .chip{font-size:15px;padding:6px 4px;line-height:1.2}
 .chip[aria-pressed=true]{background:var(--red);border-color:var(--red);color:var(--chalk)}
 .chip small{display:block;font-weight:400;font-size:13px;opacity:.85}
+.runlog{margin-top:12px;display:grid;gap:8px}
+.runlog .set{gap:10px}.runlog .rl{font-weight:700;min-width:52px}
+.runlog input.rmi{width:84px}
+.runtot{margin-top:10px;font-size:15px;color:var(--mute)}
 .status{margin-top:20px;border-radius:14px;padding:14px 16px;font-weight:700;background:var(--bg)}
 .status.ok{background:var(--okbg);color:var(--ok)}
 .status span{font-weight:400;display:block;font-size:15px;color:var(--mute)}
@@ -207,8 +211,10 @@ input#maint,input#goalK,input#baseLeft{width:110px}
     </div>
     <h3>Lifting and cross-training</h3>
     <div class="chips" id="lifts"></div>
-    <h3>Runs (20 minutes each)</h3>
+    <h3 id="runHead">Runs (20 minutes each)</h3>
     <div class="chips runs" id="runs"></div>
+    <div class="runlog" id="runLog"></div>
+    <p class="runtot" id="runTot"></p>
     <h3 id="dayHead">Days on 1,800</h3>
     <div class="chips days" id="days"></div>
     <div class="status" id="status"></div>
@@ -280,6 +286,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
     <div class="set" style="margin-top:14px">
       <label>Days on target to lock a week <input type="number" id="need" min="1" max="7"></label>
       <label>First week <input type="date" id="start"></label>
+      <label>Run length (minutes) <input type="number" id="runMin" min="5" max="180" step="5"></label>
     </div>
     <div class="set" style="margin-top:14px">
       <label>Maintenance calories/day <input type="number" id="maint" min="1000" max="6000" step="10"></label>
@@ -373,6 +380,12 @@ function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start||Ob
 
 const wk=k=>S.weeks[k]||(S.weeks[k]={plan:null,s:Array(7).fill(false),d:Array(7).fill(false),note:''});
 const sess=w=>w.s.filter(Boolean).length, days=w=>w.d.filter(Boolean).length;
+const runMin=()=>S.runMin||20;
+// Every ticked run since the first week, with whatever minutes and miles were logged for it.
+function runTotals(){const t={runs:0,min:0,mi:0};
+  for(const [k,w] of Object.entries(S.weeks))if(k>=S.start)for(let i=0;i<3;i++)if((w.s||[])[4+i]){const x=(w.r||[])[i]||{};t.runs++;t.min+=x.min||0;t.mi+=x.mi||0}
+  return t}
+const hm=m=>m<60?`${m} min`:`${Math.floor(m/60)} h ${m%60} min`;
 const locked=w=>w.plan==='token'&&sess(w)===7&&days(w)>=S.need;
 
 function weekKeys(){
@@ -438,7 +451,12 @@ function render(){
   document.getElementById('pToken').setAttribute('aria-pressed',w.plan==='token');
   document.getElementById('pDrop').setAttribute('aria-pressed',w.plan==='drop');
   document.getElementById('lifts').innerHTML=LIFTS.map((l,i)=>chip(l,w.s[i],i,'s')).join('');
-  document.getElementById('runs').innerHTML=[0,1,2].map(i=>chip('Run '+(i+1),w.s[4+i],4+i,'s','20 min')).join('');
+  document.getElementById('runs').innerHTML=[0,1,2].map(i=>chip('Run '+(i+1),w.s[4+i],4+i,'s',runMin()+' min')).join('');
+  document.getElementById('runHead').textContent=`Runs (${runMin()} minutes each)`;
+  document.getElementById('runLog').innerHTML=[0,1,2].filter(i=>w.s[4+i]).map(i=>{const x=(w.r||[])[i]||{};
+    return `<div class="set"><span class="rl">Run ${i+1}</span><label><input type="number" class="rin" data-i="${i}" data-f="min" min="1" max="600" step="1" inputmode="numeric" value="${x.min??''}" aria-label="Run ${i+1} minutes"> min</label><label><input type="number" class="rin rmi" data-i="${i}" data-f="mi" min="0" max="100" step="0.01" inputmode="decimal" value="${x.mi??''}" aria-label="Run ${i+1} miles"> mi</label></div>`}).join('');
+  const rt=runTotals();
+  document.getElementById('runTot').textContent=rt.runs?`Challenge so far: ${rt.runs} run${rt.runs>1?'s':''} · ${hm(rt.min)} · ${rt.mi.toFixed(1)} mi`:'';
   document.getElementById('days').innerHTML=DAYN.map((l,i)=>chip(l,w.d[i],i,'d',fmt(addD(d0,i),{day:'numeric'}))).join('');
   document.getElementById('dayHead').textContent=`Days on 1,800 (${days(w)} of 7, need ${S.need})`;
   const st=document.getElementById('status');
@@ -451,7 +469,7 @@ function render(){
   document.getElementById('prev').disabled=cur===iso(monday(parse(S.start)));
   document.getElementById('logb').innerHTML=weekKeys().slice().reverse().map(k=>{const x=S.weeks[k]||{plan:null,s:[],d:[],note:''};const L=locked(x)&&x.plan;
     return `<tr data-k="${k}" class="${k===cur?'cur ':''}${L?'lk':''}"><td>${fmt(parse(k),{month:'short',day:'numeric',year:'2-digit'})}</td><td>${x.plan==='token'?'<span class="pill t">Lock-in</span>':x.plan==='drop'?'<span class="pill">Drop cloth</span>':'<span class="note">–</span>'}</td><td class="n">${(x.s||[]).filter(Boolean).length}/7</td><td class="n">${(x.d||[]).filter(Boolean).length}/7</td><td class="n">${tm[k]?'#'+tm[k]:''}</td><td class="hide note">${esc((x.note||'').slice(0,40))}</td></tr>`}).join('');
-  document.getElementById('need').value=S.need;
+  document.getElementById('need').value=S.need;document.getElementById('runMin').value=runMin();
   for(const el of document.querySelectorAll('.needN'))el.textContent=S.need;
   document.getElementById('start').value=S.start;
   document.getElementById('maint').value=dset('maint');document.getElementById('goalK').value=dset('goal');
@@ -601,7 +619,8 @@ document.getElementById('planInfoBtn').addEventListener('click',e=>{const box=do
 document.getElementById('pDrop').addEventListener('click',()=>setPlan('drop'));
 document.querySelector('main').addEventListener('click',e=>{
   const b=e.target.closest('.chip');if(b){if(readOnly)return;const w=wk(cur),i=+b.dataset.i;const arr=b.dataset.g==='s'?w.s:w.d;arr[i]=!arr[i];
-    if(b.dataset.g==='s'){const t=iso(new Date());w.sd=w.sd||Array(7).fill(null);w.sd[i]=arr[i]&&iso(monday(new Date()))===cur?t:null}
+    if(b.dataset.g==='s'){const t=iso(new Date());w.sd=w.sd||Array(7).fill(null);w.sd[i]=arr[i]&&iso(monday(new Date()))===cur?t:null;
+      if(i>=4){w.r=w.r||[null,null,null];w.r[i-4]=arr[i]?{min:runMin(),mi:null}:null}}
     changed(cur);render();
     if(b.dataset.g==='d'&&arr[i])celebrate(addD(parse(cur),i),cur,false);else showTier();return}
   const r=e.target.closest('tr[data-k]');if(r){cur=r.dataset.k;render();window.scrollTo({top:0,behavior:'smooth'})}
@@ -748,6 +767,11 @@ document.getElementById('fForm').addEventListener('submit',ev=>{ev.preventDefaul
 document.getElementById('note').addEventListener('input',e=>{if(readOnly)return;wk(cur).note=e.target.value;changed(cur)});
 document.getElementById('note').addEventListener('blur',render);
 document.getElementById('need').addEventListener('change',e=>{if(readOnly)return render();const v=Math.min(7,Math.max(1,parseInt(e.target.value,10)||6));S.need=v;changed('settings');render()});
+document.getElementById('runLog').addEventListener('change',e=>{const el=e.target.closest('.rin');if(!el)return;if(readOnly)return render();
+  const w=wk(cur),i=+el.dataset.i,v=+el.value,ok=el.value!==''&&Number.isFinite(v)&&v>0;w.r=w.r||[null,null,null];
+  const x=w.r[i]||{min:null,mi:null};x[el.dataset.f]=ok?(el.dataset.f==='mi'?Math.round(Math.min(v,100)*100)/100:Math.round(Math.min(v,600))):null;w.r[i]=x;
+  changed(cur);render()});
+document.getElementById('runMin').addEventListener('change',e=>{if(readOnly)return render();const v=Math.round(+e.target.value);S.runMin=Number.isFinite(v)&&v>=5&&v<=180?v:null;changed('settings');render()});
 document.getElementById('start').addEventListener('change',e=>{if(readOnly)return render();if(e.target.value){S.start=iso(monday(parse(e.target.value)));if(parse(cur)<parse(S.start))cur=S.start;changed('settings');render()}});
 // Deficit-bank settings: blank or invalid falls back to the defaults (DEF).
 for(const [id,key,min] of [['maint','maint',1000],['goalK','goal',3500],['baseLeft','baseLeft',0]])
@@ -761,7 +785,7 @@ document.getElementById('doRestore').addEventListener('click',()=>{if(readOnly)r
   // Normalize every week so a hand-edited or older backup can't break render(), and stamp it as the newest edit.
   const now=Date.now(),weeks={};
   for(const [k,w] of Object.entries(p.weeks)){if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||!w)continue;
-    weeks[k]={plan:w.plan==='token'||w.plan==='drop'?w.plan:null,s:Array.from({length:7},(_,i)=>!!(w.s||[])[i]),d:Array.from({length:7},(_,i)=>!!(w.d||[])[i]),sd:Array.from({length:7},(_,i)=>/^\d{4}-\d{2}-\d{2}$/.test((w.sd||[])[i]||'')?w.sd[i]:null),note:String(w.note||''),u:now}}
+    weeks[k]={plan:w.plan==='token'||w.plan==='drop'?w.plan:null,s:Array.from({length:7},(_,i)=>!!(w.s||[])[i]),d:Array.from({length:7},(_,i)=>!!(w.d||[])[i]),sd:Array.from({length:7},(_,i)=>/^\d{4}-\d{2}-\d{2}$/.test((w.sd||[])[i]||'')?w.sd[i]:null),r:[0,1,2].map(i=>{const x=(w.r||[])[i],q=(v,m)=>{v=+v;return Number.isFinite(v)&&v>0?Math.min(v,m):null};if(!x)return null;const min=q(x.min,600),mi=q(x.mi,100);return min||mi?{min,mi}:null}),note:String(w.note||''),u:now}}
   const urges={},lvl=x=>(x>=1&&x<=10)?Math.round(x):null;
   for(const [id,x] of Object.entries(p.urges||{})){if(!/^[a-z0-9]{4,40}$/.test(id)||!x||!+x.t)continue;
     urges[id]={t:+x.t,strength:lvl(x.strength),trigger:['habit','feeling','now','unsure','hungry'].includes(x.trigger)?x.trigger:null,feeling:x.feeling?String(x.feeling).slice(0,40):null,
@@ -776,7 +800,7 @@ document.getElementById('doRestore').addEventListener('click',()=>{if(readOnly)r
     saved[id]={name:String(x.name).trim().slice(0,80),serving:String(x.serving||'1 serving').slice(0,60),grams:n(x.grams,5000),cal:n(x.cal,5000)||0,p:n(x.p,500),c:n(x.c,500),f:n(x.f,500),fib:n(x.fib,500),deleted:!!x.deleted,u:now};
     if(Array.isArray(x.items)){const it=x.items.filter(i=>i&&String(i.name||'').trim()).slice(0,20).map(i=>({name:String(i.name).trim().slice(0,120),cal:n(i.cal,5000)||0,p:n(i.p,500),c:n(i.c,500),f:n(i.f,500),fib:n(i.fib,500)}));if(it.length)saved[id].items=it}}
   S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,urges,foods,saved,u:now,
-    maint:n(p.maint,10000)||null,goal:n(p.goal,1000000)||null,baseDate:/^\d{4}-\d{2}-\d{2}$/.test(p.baseDate||'')?p.baseDate:null,baseLeft:n(p.baseLeft,1000000)};
+    maint:n(p.maint,10000)||null,goal:n(p.goal,1000000)||null,baseDate:/^\d{4}-\d{2}-\d{2}$/.test(p.baseDate||'')?p.baseDate:null,baseLeft:n(p.baseLeft,1000000),runMin:n(p.runMin,180)||null};
   save();setPending(['*']);app.onChange();document.getElementById('restoreBox').hidden=true;render();msg('Backup restored.')}catch(e){msg('That doesn’t look like a backup from this tracker.')}});
 
 // The only door between this file and sync.js. sync.js replaces onChange with its own scheduler.

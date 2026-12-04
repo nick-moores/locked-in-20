@@ -42,11 +42,14 @@ Data always lives in the browser's localStorage. When a device is connected with
   need: 6, start: "2026-11-30", u: 1764500000000,   // u = last edit time (ms), used for sync
   maint: 2300, goal: 70000,                          // deficit bank: maintenance kcal/day, total deficit goal
   baseDate: "2026-11-27", baseLeft: 69500,           // …and the starting point: kcal still to burn as of the END of baseDate
+  runMin: 30,                                        // planned run length in minutes (default 20)
   weeks: {
     "2026-11-30": {                                  // that week's Monday, local time
       plan: "token" | "drop" | null,                  // shown as "Lock-in week" / "Drop cloth"
       s: [7 booleans],   // 0 Upper, 1 Lower, 2 Full body, 3 Cross-train, 4–6 Runs 1–3
       d: [7 booleans],   // Mon … Sun at 1,800 calories
+      sd: [7 dates|null], // the day each session was ticked
+      r: [3 × { min, mi } | null],   // Runs 1–3: minutes and miles (either may be blank); summed for the challenge totals
       note: "", u: 1764500000000
     }
   },

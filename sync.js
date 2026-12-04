@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id);
 // Collections of id-keyed items besides weeks. Pending keys look like 'urge:<id>' / 'food:<id>' / 'saved:<id>'.
 const ITEMS = { urges: 'urge:', foods: 'food:', saved: 'saved:' };
 // Settings fields that sync (token rule + calorie-deficit bank).
-const SETTINGS = ['need', 'start', 'maint', 'goal', 'baseDate', 'baseLeft'];
+const SETTINGS = ['need', 'start', 'maint', 'goal', 'baseDate', 'baseLeft', 'runMin'];
 const itemOf = k => { for (const [name, pre] of Object.entries(ITEMS)) if (k.startsWith(pre)) return [name, k.slice(pre.length)]; return null; };
 
 export function start(app) {
@@ -142,7 +142,7 @@ export function start(app) {
     for (const [k, r] of Object.entries(remote.weeks)) {
       const local = S.weeks[k];
       if (pending.has(k) && local && (local.u || 0) >= (r.u || 0)) continue;   // ours is newer, push it
-      S.weeks[k] = { plan: r.plan, s: r.s, d: r.d, note: r.note, u: r.u };
+      S.weeks[k] = { plan: r.plan, s: r.s, d: r.d, sd: r.sd, r: r.r, note: r.note, u: r.u };
       pending.delete(k);
     }
     // Weeks gone from the server (another device restored a backup) and not edited here go away too.
@@ -195,7 +195,7 @@ export function start(app) {
       const w = S.weeks[k];
       if (!w.u) w.u = Date.now();
       sentU[k] = w.u;
-      weeks[k] = { plan: w.plan || null, s: seven(w.s), d: seven(w.d), note: w.note || '', u: w.u };
+      weeks[k] = { plan: w.plan || null, s: seven(w.s), d: seven(w.d), sd: w.sd || null, r: w.r || null, note: w.note || '', u: w.u };
     }
     let settings;
     if (keys.includes('settings')) {
@@ -220,7 +220,7 @@ export function start(app) {
 // Server data -> the S shape index.html uses.
 function fromServer(remote) {
   const weeks = {};
-  for (const [k, r] of Object.entries(remote.weeks)) weeks[k] = { plan: r.plan, s: r.s, d: r.d, note: r.note, u: r.u };
+  for (const [k, r] of Object.entries(remote.weeks)) weeks[k] = { plan: r.plan, s: r.s, d: r.d, sd: r.sd, r: r.r, note: r.note, u: r.u };
   const out = { weeks };
   for (const name of Object.keys(ITEMS)) { out[name] = {}; for (const [id, r] of Object.entries(remote[name] || {})) out[name][id] = { ...r }; }
   const st = remote.settings;

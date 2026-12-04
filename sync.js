@@ -12,7 +12,7 @@ const $ = id => document.getElementById(id);
 // Collections of id-keyed items besides weeks. Pending keys look like 'urge:<id>' / 'food:<id>' / 'saved:<id>'.
 const ITEMS = { urges: 'urge:', foods: 'food:', saved: 'saved:' };
 // Settings fields that sync (token rule + calorie-deficit bank).
-const SETTINGS = ['need', 'start', 'maint', 'goal', 'baseDate', 'baseLeft'];
+const SETTINGS = ['need', 'start', 'maint', 'goal', 'baseDate', 'baseLeft', 'runMin'];
 const itemOf = k => { for (const [name, pre] of Object.entries(ITEMS)) if (k.startsWith(pre)) return [name, k.slice(pre.length)]; return null; };
 
 export function start(app) {

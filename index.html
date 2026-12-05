@@ -34,6 +34,8 @@ h1{font-stretch:112%;font-weight:800;font-size:clamp(30px,5vw,46px);line-height:
 .tok.plat{border-color:rgba(255,255,255,.85);font-size:clamp(18px,3.4vw,28px)}
 .tok.plat:not(.on){opacity:.75;filter:grayscale(1)}
 .tok.on{border:0}
+.tok.prog{border:0}.tok.prog svg{position:absolute;inset:0;width:100%;height:100%}.tok.prog span{position:relative;font-size:.8em;color:#fff}
+.tok .rb{stroke:rgba(255,255,255,.22)}.tok .rd{stroke:#f0b080}.tok.t2 .rd{stroke:#e2e8ee}.tok.t3 .rd,.tok.plat .rd{stroke:#ffd660}.tok .rs{stroke:#5dcaa5}
 .tok.on.t1{background:radial-gradient(circle at 35% 30%,#f6cfa6 0,#c98451 48%,#8a4f26 100%);color:#4a2410;box-shadow:0 3px 0 #5b2f14,inset 0 0 0 4px rgba(255,255,255,.2)}
 .tok.on.t2{background:radial-gradient(circle at 35% 30%,#fff 0,#d3d9df 45%,#8e979f 100%);color:#2f3a44;box-shadow:0 3px 0 #59626b,inset 0 0 0 4px rgba(255,255,255,.35)}
 .tok.on.t3{background:radial-gradient(circle at 35% 30%,#fff6c8 0,#f2c63e 45%,#b8860b 100%);color:#5a3d00;box-shadow:0 3px 0 #7a5800,inset 0 0 0 4px rgba(255,255,255,.3)}
@@ -404,6 +406,16 @@ let lastCount=null;
 // Trophy tiers for tokens. The last one is the platinum trophy for the whole goal.
 const TIERS=[{from:1,cls:'t1',name:'Bronze',emoji:'🥉'},{from:6,cls:'t2',name:'Silver',emoji:'🥈'},{from:11,cls:'t3',name:'Gold',emoji:'🥇'},{from:20,cls:'plat',name:'Platinum',emoji:'🏆'}];
 const tierOf=k=>TIERS.filter(t=>k>=t.from).pop();
+// The next token, while this week is a Lock-in week that isn't locked yet: segmented rings, one tick per
+// chip. Outer ring = days at 1,800 (S.need ticks), inner ring = the 7 sessions and runs. Only this week counts.
+function progressNow(n){if(n>=GOAL)return null;const k=iso(monday(new Date())),w=S.weeks[k];
+  if(!w||w.plan!=='token'||locked(w))return null;return{dd:Math.min(days(w),S.need),need:S.need,ss:sess(w)}}
+function ringsSvg({dd,need,ss}){
+  const ring=(r,segs,done,cls)=>{const C=2*Math.PI*r,gap=3.2,dash=C/segs-gap,on=Array(done).fill(`${dash.toFixed(2)} ${gap}`).join(' ');
+    const rot=`rotate(${-90+gap/2/C*360} 50 50)`;
+    return `<circle cx="50" cy="50" r="${r}" fill="none" stroke-width="8" class="rb" stroke-dasharray="${dash.toFixed(2)} ${gap}" transform="${rot}"/>`+
+      (done?`<circle cx="50" cy="50" r="${r}" fill="none" stroke-width="8" class="${cls}" stroke-dasharray="${on} 0 ${C.toFixed(1)}" transform="${rot}"/>`:'')};
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">${ring(44,need,dd,'rd')}${ring(33,7,ss,'rs')}</svg>`}
 let pendingTier=null;
 function tierText({tier,n}){const next=TIERS[TIERS.indexOf(tier)+1];
   if(tier.cls==='plat')return{title:'PLATINUM! 🏆',head:'Platinum trophy!',detail:`All ${GOAL} weeks locked in. About ${GOAL} lb of fat, gone for good.`};
@@ -443,8 +455,10 @@ function render(){
   const tm=tokenMap(), n=Object.keys(tm).length, w=wk(cur), d0=parse(cur);
   document.getElementById('count').firstChild.nodeValue=String(n);
   document.getElementById('sub').textContent=`tokens earned · about ${n} lb of fat · ${Math.max(0,GOAL-n)} to go`;
-  document.getElementById('wallet').innerHTML=Array.from({length:GOAL},(_,i)=>{const t=tierOf(i+1);
-    return `<div class="tok ${t.cls}${i<n?' on':''}${lastCount!==null&&i>=lastCount&&i<n?' new':''}" aria-label="${t.name} token ${i+1}${i<n?', earned':''}">${t.cls==='plat'?'🏆':i+1}</div>`}).join('');
+  const pg=progressNow(n);
+  document.getElementById('wallet').innerHTML=Array.from({length:GOAL},(_,i)=>{const t=tierOf(i+1),label=t.cls==='plat'?'🏆':i+1;
+    if(pg&&i===n)return `<div class="tok ${t.cls} prog" aria-label="${t.name} token ${i+1}, in progress: ${pg.dd} of ${pg.need} days, ${pg.ss} of 7 sessions">${ringsSvg(pg)}<span>${label}</span></div>`;
+    return `<div class="tok ${t.cls}${i<n?' on':''}${lastCount!==null&&i>=lastCount&&i<n?' new':''}" aria-label="${t.name} token ${i+1}${i<n?', earned':''}">${label}</div>`}).join('');
   // A token that starts a new tier (#1 bronze, #6 silver, #11 gold, #20 platinum) gets its own moment.
   if(lastCount!==null&&n>lastCount){const hit=TIERS.filter(t=>t.from>lastCount&&t.from<=n).pop();if(hit)pendingTier={tier:hit,n}}
   lastCount=n;

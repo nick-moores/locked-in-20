@@ -760,8 +760,10 @@ document.getElementById('fAddSaved').addEventListener('click',()=>{if(readOnly)r
   if(x.items){   // a saved meal: one entry per item (same as Claude's log_food)
     for(const part of x.items)addFood({name:n===1?part.name:`${part.name} (× ${r1(n)})`,cal:Math.round(part.cal*n),p:k(part.p),c:k(part.c),f:k(part.f),fib:k(part.fib),src:'saved:'+sid});
     document.getElementById('fServ').value=1;previewSaved();return fMsg(`Added ${x.name} (${x.items.length} items): ${fnum(x.cal*n)} cal.`)}
-  const e=addFood({name:byG?`${x.name}, ${fnum(g)} g`:`${x.name} (${r1(n)} × ${x.serving}${x.grams?`, ${Math.round(x.grams*n)} g`:''})`,cal:Math.round(x.cal*n),p:k(x.p),c:k(x.c),f:k(x.f),fib:k(x.fib),src:'saved:'+sid,
-    ...(byG?{q:r1(n*1000)/1000,b:{name:`${x.name}, ${fnum(x.grams)} g`,cal:x.cal,p:x.p,c:x.c,f:x.f,fib:x.fib,g:x.grams}}:{})});
+  // One serving is the entry's base (b) and the count is q, so its editor steps one serving at a time.
+  // Same as the saved branch of log_food in lib/mcp.js.
+  const q=Math.round(n*1000)/1000,b={name:byG?`${x.name}, ${fnum(x.grams)} g`:x.name,cal:x.cal,p:x.p??null,c:x.c??null,f:x.f??null,fib:x.fib??null,g:x.grams??null};
+  const e=addFood({...scaled(b,q),src:'saved:'+sid,q,b});
   document.getElementById('fServ').value=byG?x.grams:1;previewSaved();fMsg(`Added ${e.name}: ${fnum(e.cal)} cal.`)});
 document.getElementById('fForm').addEventListener('submit',ev=>{ev.preventDefault();if(readOnly)return;
   const name=document.getElementById('fName').value.trim(),cal=document.getElementById('fCal').value;

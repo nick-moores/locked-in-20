@@ -205,12 +205,12 @@ input#maint,input#goalK,input#baseLeft{width:110px}
     </div>
     <div class="note" id="wkSub" style="text-align:center;margin-top:4px"></div>
     <div class="seg" role="group" aria-label="Plan for this week">
-      <button id="pToken" aria-pressed="false" title="Lock-in week: all 4 sessions, all 3 runs, and enough days at 1,800. Hit all of it and the week locks in: +1 token (≈1 lb of fat).">Lock-in week</button>
+      <button id="pToken" aria-pressed="false" title="Lock-in week: all 4 sessions, 2 of the 3 runs, and enough days at 1,800. Hit all of it and the week locks in: +1 token (≈1 lb of fat).">Lock-in week</button>
       <button id="pDrop" aria-pressed="false" title="Drop cloth: a planned week for when life gets messy. Eat around maintenance, keep moving, no token on the line, no guilt. Just keep going.">Drop cloth</button>
     </div>
     <div class="planhelp"><button class="infob" id="planInfoBtn" aria-expanded="false" aria-controls="planInfo">ⓘ What do these mean?</button></div>
     <div class="planinfo" id="planInfo" hidden>
-      <p><strong>Lock-in week:</strong> go for it. All 4 sessions (upper, lower, full body, cross-train), all 3 runs, and at least <span class="needN">6</span> days at 1,800. Hit all of it and the week locks in: +1 token, about 1 lb of fat. Twenty of those is the goal.</p>
+      <p><strong>Lock-in week:</strong> go for it. All 4 sessions (upper, lower, full body, cross-train), at least 2 of the 3 runs (one run can be missed), and at least <span class="needN">6</span> days at 1,800. Hit all of it and the week locks in: +1 token, about 1 lb of fat. Twenty of those is the goal.</p>
       <p><strong>Drop cloth:</strong> a planned week for when life gets messy: travel, holidays, being sick. Eat around maintenance, keep moving, no token on the line, no guilt. It protects the floor while life gets messy. Just keep going.</p>
     </div>
     <h3>Lifting and cross-training</h3>
@@ -300,7 +300,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
       <label>Still to burn <input type="number" id="baseLeft" min="0" max="1000000" step="100"></label>
       <label>as of the end of <input type="date" id="baseDate"></label>
     </div>
-    <p class="note">A token needs a Lock-in week, all 4 sessions, all 3 runs, and at least that many days at 1,800 calories. Your data is always saved in this browser. Connect below to sync it between devices.</p>
+    <p class="note">A token needs a Lock-in week, all 4 sessions, at least 2 of the 3 runs, and at least that many days at 1,800 calories. Your data is always saved in this browser. Connect below to sync it between devices.</p>
     <div class="set">
       <button class="btn" id="copy">Copy backup</button>
       <button class="btn" id="showRestore">Restore from backup</button>
@@ -384,6 +384,10 @@ function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start||Ob
 
 const wk=k=>S.weeks[k]||(S.weeks[k]={plan:null,s:Array(7).fill(false),d:Array(7).fill(false),note:''});
 const sess=w=>w.s.filter(Boolean).length, days=w=>w.d.filter(Boolean).length;
+// Run grace: all 4 lifts are required, but one of the 3 runs can be missed. So a week needs 6 of its 7 sessions.
+const RUNS_NEED=2, SESS_NEED=4+RUNS_NEED;
+const liftsDone=w=>(w.s||[]).slice(0,4).filter(Boolean).length, runsDone=w=>(w.s||[]).slice(4,7).filter(Boolean).length;
+const counted=w=>liftsDone(w)+Math.min(RUNS_NEED,runsDone(w));   // sessions that count toward the token (max SESS_NEED)
 const runMin=()=>S.runMin||20;
 // Every ticked run since the first week, with whatever minutes and miles were logged for it.
 function runTotals(){const t={runs:0,min:0,mi:0};
@@ -391,7 +395,7 @@ function runTotals(){const t={runs:0,min:0,mi:0};
   return t}
 const hm=m=>m<60?`${m} min`:`${Math.floor(m/60)} h ${m%60} min`;
 const miles=x=>String(Math.round(x*100)/100);   // 5.16, 5.2, 5 (two decimals at most, no trailing zeros)
-const locked=w=>w.plan==='token'&&sess(w)===7&&days(w)>=S.need;
+const locked=w=>w.plan==='token'&&liftsDone(w)===4&&runsDone(w)>=RUNS_NEED&&days(w)>=S.need;
 
 function weekKeys(){
   const start=monday(parse(S.start)), now=monday(new Date());
@@ -407,15 +411,15 @@ let lastCount=null;
 const TIERS=[{from:1,cls:'t1',name:'Bronze',emoji:'🥉'},{from:6,cls:'t2',name:'Silver',emoji:'🥈'},{from:11,cls:'t3',name:'Gold',emoji:'🥇'},{from:20,cls:'plat',name:'Platinum',emoji:'🏆'}];
 const tierOf=k=>TIERS.filter(t=>k>=t.from).pop();
 // The next token, while this week is a Lock-in week that isn't locked yet: segmented rings, one tick per
-// chip. Outer ring = days at 1,800 (S.need ticks), inner ring = the 7 sessions and runs. Only this week counts.
+// chip. Outer ring = days at 1,800 (S.need ticks), inner ring = the 6 sessions that count (4 lifts + 2 runs; a 3rd run is grace). Only this week counts.
 function progressNow(n){if(n>=GOAL)return null;const k=iso(monday(new Date())),w=S.weeks[k];
-  if(!w||w.plan!=='token'||locked(w))return null;return{dd:Math.min(days(w),S.need),need:S.need,ss:sess(w)}}
+  if(!w||w.plan!=='token'||locked(w))return null;return{dd:Math.min(days(w),S.need),need:S.need,ss:counted(w)}}
 function ringsSvg({dd,need,ss}){
   const ring=(r,segs,done,cls)=>{const C=2*Math.PI*r,gap=3.2,dash=C/segs-gap,on=Array(done).fill(`${dash.toFixed(2)} ${gap}`).join(' ');
     const rot=`rotate(${-90+gap/2/C*360} 50 50)`;
     return `<circle cx="50" cy="50" r="${r}" fill="none" stroke-width="8" class="rb" stroke-dasharray="${dash.toFixed(2)} ${gap}" transform="${rot}"/>`+
       (done?`<circle cx="50" cy="50" r="${r}" fill="none" stroke-width="8" class="${cls}" stroke-dasharray="${on} 0 ${C.toFixed(1)}" transform="${rot}"/>`:'')};
-  return `<svg viewBox="0 0 100 100" aria-hidden="true">${ring(44,need,dd,'rd')}${ring(33,7,ss,'rs')}</svg>`}
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">${ring(44,need,dd,'rd')}${ring(33,SESS_NEED,ss,'rs')}</svg>`}
 let pendingTier=null;
 function tierText({tier,n}){const next=TIERS[TIERS.indexOf(tier)+1];
   if(tier.cls==='plat')return{title:'PLATINUM! 🏆',head:'Platinum trophy!',detail:`All ${GOAL} weeks locked in. About ${GOAL} lb of fat, gone for good.`};
@@ -457,7 +461,7 @@ function render(){
   document.getElementById('sub').textContent=`tokens earned · about ${n} lb of fat · ${Math.max(0,GOAL-n)} to go`;
   const pg=progressNow(n);
   document.getElementById('wallet').innerHTML=Array.from({length:GOAL},(_,i)=>{const t=tierOf(i+1),label=t.cls==='plat'?'🏆':i+1;
-    if(pg&&i===n)return `<div class="tok ${t.cls} prog" aria-label="${t.name} token ${i+1}, in progress: ${pg.dd} of ${pg.need} days, ${pg.ss} of 7 sessions">${ringsSvg(pg)}<span>${label}</span></div>`;
+    if(pg&&i===n)return `<div class="tok ${t.cls} prog" aria-label="${t.name} token ${i+1}, in progress: ${pg.dd} of ${pg.need} days, ${pg.ss} of ${SESS_NEED} sessions">${ringsSvg(pg)}<span>${label}</span></div>`;
     return `<div class="tok ${t.cls}${i<n?' on':''}${lastCount!==null&&i>=lastCount&&i<n?' new':''}" aria-label="${t.name} token ${i+1}${i<n?', earned':''}">${label}</div>`}).join('');
   // A token that starts a new tier (#1 bronze, #6 silver, #11 gold, #20 platinum) gets its own moment.
   if(lastCount!==null&&n>lastCount){const hit=TIERS.filter(t=>t.from>lastCount&&t.from<=n).pop();if(hit)pendingTier={tier:hit,n}}
@@ -484,7 +488,7 @@ function render(){
   const s=sess(w), dd=days(w);
   if(locked(w)){st.className='status ok';st.innerHTML=`Locked in. Token #${tm[cur]} earned.<span>One more pound of fat gone.</span>`}
   else if(w.plan==='drop'){st.className='status';st.innerHTML=`Drop cloth week.<span>Eat around maintenance, keep lifting and running, and don't stress.</span>`}
-  else if(w.plan==='token'){const left=[];if(s<7)left.push(`${7-s} session${7-s>1?'s':''}`);if(dd<S.need)left.push(`${S.need-dd} day${S.need-dd>1?'s':''} on target`);st.className='status';st.innerHTML=`Lock-in week in progress.<span>Still to go: ${left.join(' and ')}.</span>`}
+  else if(w.plan==='token'){const left=[],l=4-liftsDone(w),rn=Math.max(0,RUNS_NEED-runsDone(w));if(l)left.push(`${l} lift${l>1?'s':''}`);if(rn)left.push(`${rn} run${rn>1?'s':''}`);if(dd<S.need)left.push(`${S.need-dd} day${S.need-dd>1?'s':''} on target`);st.className='status';st.innerHTML=`Lock-in week in progress.<span>Still to go: ${left.join(' and ')}.</span>`}
   else{st.className='status';st.innerHTML=`No plan yet.<span>Sunday night, pick Lock-in week or Drop cloth.</span>`}
   const note=document.getElementById('note');if(document.activeElement!==note)note.value=w.note||'';
   document.getElementById('prev').disabled=cur===iso(monday(parse(S.start)));

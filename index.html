@@ -394,14 +394,18 @@ const liftsDone=w=>(w.s||[]).slice(0,4).filter(Boolean).length, runsDone=w=>(w.s
 const counted=w=>liftsDone(w)+Math.min(RUNS_NEED,runsDone(w));   // sessions that count toward the token (max SESS_NEED)
 const runMin=()=>S.runMin||20;
 // Every ticked conditioning session since the first week: runs (minutes + miles) and Rep Strive air bike workouts
-// (r[i].kind==='bike': minutes and console calories). Miles and the 🏃 totals are runs only.
+// (r[i].kind==='bike': minutes only). Miles and the 🏃 totals are runs only. r[i].cal is the console's calorie readout
+// for either kind; the garage treadmill slopes down ~2%, so a run's Peloton calories count at RUN_CAL_FACTOR.
+const RUN_CAL_FACTOR=2/3;
+const calCounted=x=>x.cal?(x.kind==='bike'?x.cal:Math.round(x.cal*RUN_CAL_FACTOR)):0;
 const isBike=(w,i)=>((w.r||[])[i]||{}).kind==='bike';
-function runTotals(){const t={runs:0,min:0,mi:0,bikes:0,bmin:0,bcal:0};
+function runTotals(){const t={runs:0,min:0,mi:0,rcal:0,bikes:0,bmin:0,bcal:0};
   for(const [k,w] of Object.entries(S.weeks))if(k>=S.start)for(let i=0;i<3;i++)if((w.s||[])[4+i]){const x=(w.r||[])[i]||{};
-    if(x.kind==='bike'){t.bikes++;t.bmin+=x.min||0;t.bcal+=x.cal||0}else{t.runs++;t.min+=x.min||0;t.mi+=x.mi||0}}
+    if(x.kind==='bike'){t.bikes++;t.bmin+=x.min||0;t.bcal+=x.cal||0}else{t.runs++;t.min+=x.min||0;t.mi+=x.mi||0;t.rcal+=calCounted(x)}}
   return t}
-// A conditioning slot as words, for summaries: "Run (25 min, 2.5 mi)", "Strive workout (15 min, 100 cal)".
-function condName(w,i){const x=(w.r||[])[i]||{},bits=[x.min?x.min+' min':'',x.kind!=='bike'&&x.mi?miles(x.mi)+' mi':'',x.kind==='bike'&&x.cal?x.cal+' cal':''].filter(Boolean).join(', ');
+// A conditioning slot as words, for summaries: "Run (25 min, 2.5 mi, 200 cal)", "Strive workout (15 min, 100 cal)".
+// A run shows its counted calories (2/3 of the Peloton readout).
+function condName(w,i){const x=(w.r||[])[i]||{},bits=[x.min?x.min+' min':'',x.kind!=='bike'&&x.mi?miles(x.mi)+' mi':'',x.cal?calCounted(x)+' cal':''].filter(Boolean).join(', ');
   return (x.kind==='bike'?'Strive workout':'Run')+(bits?` (${bits})`:'')}
 const hm=m=>m<60?`${m} min`:`${Math.floor(m/60)} h ${m%60} min`;
 const miles=x=>String(Math.round(x*100)/100);   // 5.16, 5.2, 5 (two decimals at most, no trailing zeros)
@@ -487,9 +491,9 @@ function render(){
   document.getElementById('runHead').textContent=`Conditioning (a ${runMin()}-min run or a Strive workout)`;
   document.getElementById('runLog').innerHTML=[0,1,2].filter(i=>w.s[4+i]).map(i=>{const x=(w.r||[])[i]||{};
     const b=x.kind==='bike';
-    return `<div class="set"><span class="rl">#${i+1}</span><span class="rkind" role="group" aria-label="Session ${i+1}: run or Strive"><button type="button" class="rk" data-i="${i}" data-k="run" aria-pressed="${!b}">🏃 Run</button><button type="button" class="rk" data-i="${i}" data-k="bike" aria-pressed="${b}">🚲 Strive</button></span><label><input type="number" class="rin" data-i="${i}" data-f="min" min="1" max="600" step="1" inputmode="numeric" value="${x.min??''}" aria-label="Session ${i+1} minutes"> min</label>${b?`<label><input type="number" class="rin rmi" data-i="${i}" data-f="cal" min="1" max="5000" step="1" inputmode="numeric" value="${x.cal??''}" aria-label="Session ${i+1} calories from the bike console"> cal</label>`:`<label><input type="number" class="rin rmi" data-i="${i}" data-f="mi" min="0" max="100" step="0.01" inputmode="decimal" value="${x.mi??''}" aria-label="Session ${i+1} miles"> mi</label>`}</div>`}).join('');
+    return `<div class="set"><span class="rl">#${i+1}</span><span class="rkind" role="group" aria-label="Session ${i+1}: run or Strive"><button type="button" class="rk" data-i="${i}" data-k="run" aria-pressed="${!b}">🏃 Run</button><button type="button" class="rk" data-i="${i}" data-k="bike" aria-pressed="${b}">🚲 Strive</button></span><label><input type="number" class="rin" data-i="${i}" data-f="min" min="1" max="600" step="1" inputmode="numeric" value="${x.min??''}" aria-label="Session ${i+1} minutes"> min</label>${b?'':`<label><input type="number" class="rin rmi" data-i="${i}" data-f="mi" min="0" max="100" step="0.01" inputmode="decimal" value="${x.mi??''}" aria-label="Session ${i+1} miles"> mi</label>`}<label><input type="number" class="rin rmi" data-i="${i}" data-f="cal" min="1" max="5000" step="1" inputmode="numeric" value="${x.cal??''}" aria-label="Session ${i+1} calories shown on the ${b?'bike':'Peloton'}" title="${b?'Calories from the bike console':'Calories from the Peloton. Counted at 2/3, since the garage slope makes it overstate.'}"> cal${!b&&x.cal?` <span class="rl">(counts ${calCounted(x)})</span>`:''}</label></div>`}).join('');
   const rt=runTotals();
-  const tot=[rt.runs?`${rt.runs} run${rt.runs>1?'s':''} · ${hm(rt.min)} · ${miles(rt.mi)} mi`:'',rt.bikes?`${rt.bikes} Strive workout${rt.bikes>1?'s':''}${rt.bmin?` · ${hm(rt.bmin)}`:''}${rt.bcal?` · ${rt.bcal.toLocaleString()} cal`:''}`:''].filter(Boolean);
+  const tot=[rt.runs?`${rt.runs} run${rt.runs>1?'s':''} · ${hm(rt.min)} · ${miles(rt.mi)} mi${rt.rcal?` · ${rt.rcal.toLocaleString()} cal`:''}`:'',rt.bikes?`${rt.bikes} Strive workout${rt.bikes>1?'s':''}${rt.bmin?` · ${hm(rt.bmin)}`:''}${rt.bcal?` · ${rt.bcal.toLocaleString()} cal`:''}`:''].filter(Boolean);
   document.getElementById('runTot').textContent=tot.length?`Challenge so far: ${tot.join(' · ')}`:'';
   // Header pills: total miles and total minutes run across the challenge (same sums as the line above).
   document.getElementById('runStats').hidden=!rt.runs&&!rt.bikes;
@@ -812,12 +816,12 @@ document.getElementById('note').addEventListener('input',e=>{if(readOnly)return;
 document.getElementById('note').addEventListener('blur',render);
 document.getElementById('need').addEventListener('change',e=>{if(readOnly)return render();const v=Math.min(7,Math.max(1,parseInt(e.target.value,10)||6));S.need=v;changed('settings');render()});
 // 🏃 Run / 🚲 Strive switch on a ticked conditioning slot. A Strive workout keeps its minutes, drops miles;
-// a run keeps its minutes, drops the bike's calories.
+// a run keeps its minutes. Calories stay: they're the console readout either way.
 document.getElementById('runLog').addEventListener('click',e=>{const k=e.target.closest('.rk');if(!k||readOnly)return;
   const w=wk(cur),i=+k.dataset.i;w.r=w.r||[null,null,null];const x={...(w.r[i]||{min:null,mi:null})};
   // Ticking a slot pre-fills the run length; that number means nothing for a Strive workout, so drop it when it's
   // still exactly the default (a real time the user typed stays).
-  if(k.dataset.k==='bike'){x.kind='bike';x.mi=null;if(x.min===runMin())x.min=null}else{delete x.kind;delete x.cal}w.r[i]=x;changed(cur);render()});
+  if(k.dataset.k==='bike'){x.kind='bike';x.mi=null;if(x.min===runMin())x.min=null}else delete x.kind;w.r[i]=x;changed(cur);render()});
 document.getElementById('runLog').addEventListener('change',e=>{const el=e.target.closest('.rin');if(!el)return;if(readOnly)return render();
   const w=wk(cur),i=+el.dataset.i,v=+el.value,ok=el.value!==''&&Number.isFinite(v)&&v>0;w.r=w.r||[null,null,null];
   const x=w.r[i]||{min:null,mi:null};const f=el.dataset.f;x[f]=ok?(f==='mi'?Math.round(Math.min(v,100)*100)/100:Math.round(Math.min(v,f==='cal'?5000:600))):null;if(f==='cal'&&!x[f])delete x.cal;w.r[i]=x;
@@ -836,7 +840,7 @@ document.getElementById('doRestore').addEventListener('click',()=>{if(readOnly)r
   // Normalize every week so a hand-edited or older backup can't break render(), and stamp it as the newest edit.
   const now=Date.now(),weeks={};
   for(const [k,w] of Object.entries(p.weeks)){if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||!w)continue;
-    weeks[k]={plan:w.plan==='token'||w.plan==='drop'?w.plan:null,s:Array.from({length:7},(_,i)=>!!(w.s||[])[i]),d:Array.from({length:7},(_,i)=>!!(w.d||[])[i]),sd:Array.from({length:7},(_,i)=>/^\d{4}-\d{2}-\d{2}$/.test((w.sd||[])[i]||'')?w.sd[i]:null),r:[0,1,2].map(i=>{const x=(w.r||[])[i],q=(v,m)=>{v=+v;return Number.isFinite(v)&&v>0?Math.min(v,m):null};if(!x)return null;const bike=x.kind==='bike',min=q(x.min,600),mi=bike?null:q(x.mi,100);if(!(min||mi||bike))return null;const o={min,mi};if(bike){o.kind='bike';const cal=q(x.cal,5000);if(cal)o.cal=Math.round(cal)}return o}),note:String(w.note||''),u:now}}
+    weeks[k]={plan:w.plan==='token'||w.plan==='drop'?w.plan:null,s:Array.from({length:7},(_,i)=>!!(w.s||[])[i]),d:Array.from({length:7},(_,i)=>!!(w.d||[])[i]),sd:Array.from({length:7},(_,i)=>/^\d{4}-\d{2}-\d{2}$/.test((w.sd||[])[i]||'')?w.sd[i]:null),r:[0,1,2].map(i=>{const x=(w.r||[])[i],q=(v,m)=>{v=+v;return Number.isFinite(v)&&v>0?Math.min(v,m):null};if(!x)return null;const bike=x.kind==='bike',min=q(x.min,600),mi=bike?null:q(x.mi,100);if(!(min||mi||bike))return null;const o={min,mi};if(bike)o.kind='bike';const cal=q(x.cal,5000);if(cal)o.cal=Math.round(cal);return o}),note:String(w.note||''),u:now}}
   const urges={},lvl=x=>(x>=1&&x<=10)?Math.round(x):null;
   for(const [id,x] of Object.entries(p.urges||{})){if(!/^[a-z0-9]{4,40}$/.test(id)||!x||!+x.t)continue;
     urges[id]={t:+x.t,strength:lvl(x.strength),trigger:['habit','feeling','now','unsure','hungry'].includes(x.trigger)?x.trigger:null,feeling:x.feeling?String(x.feeling).slice(0,40):null,

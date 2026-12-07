@@ -66,6 +66,9 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px soli
 .runlog{margin-top:12px;display:grid;gap:8px}
 .runlog .set{gap:10px}.runlog .rl{font-weight:700;min-width:52px}
 .runlog input.rmi{width:84px}
+.rkind{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
+.rkind button{min-height:40px;padding:0 10px;border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.rkind button[aria-pressed=true]{background:var(--ink);color:var(--card)}
 .runtot{margin-top:10px;font-size:15px;color:var(--mute)}
 .status{margin-top:20px;border-radius:14px;padding:14px 16px;font-weight:700;background:var(--bg)}
 .status.ok{background:var(--okbg);color:var(--ok)}
@@ -185,7 +188,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
       <div class="gstats" aria-live="polite"><span class="gcount" id="gongCount">🔔 0 days rung</span><span class="gcount" id="streak">🔥 0-day streak</span></div>
       <div class="row"><button class="gongb" data-ago="1">Yesterday</button><button class="gongb" data-ago="0">Today</button></div>
     </div>
-    <div class="gstats rstats" id="runStats" aria-live="polite" hidden><span class="gcount" id="runMiles">🏃 0 mi run</span><span class="gcount" id="runMins">⏱️ 0 min run</span></div>
+    <div class="gstats rstats" id="runStats" aria-live="polite" hidden><span class="gcount" id="runMiles">🏃 0 mi run</span><span class="gcount" id="runMins">⏱️ 0 min run</span><span class="gcount" id="bikeStat" hidden>🚲 0 Strive</span></div>
     <button class="urgeb" id="urgeBtn">🌊 Riding an urge? Take 5 minutes</button>
   </div>
   <div class="wallet" id="wallet" aria-label="Token wallet"></div>
@@ -205,17 +208,17 @@ input#maint,input#goalK,input#baseLeft{width:110px}
     </div>
     <div class="note" id="wkSub" style="text-align:center;margin-top:4px"></div>
     <div class="seg" role="group" aria-label="Plan for this week">
-      <button id="pToken" aria-pressed="false" title="Lock-in week: all 4 sessions, 2 of the 3 runs, and enough days at 1,800. Hit all of it and the week locks in: +1 token (≈1 lb of fat).">Lock-in week</button>
+      <button id="pToken" aria-pressed="false" title="Lock-in week: all 4 sessions, 2 of the 3 conditioning sessions (a run or a Strive workout), and enough days at 1,800. Hit all of it and the week locks in: +1 token (≈1 lb of fat).">Lock-in week</button>
       <button id="pDrop" aria-pressed="false" title="Drop cloth: a planned week for when life gets messy. Eat around maintenance, keep moving, no token on the line, no guilt. Just keep going.">Drop cloth</button>
     </div>
     <div class="planhelp"><button class="infob" id="planInfoBtn" aria-expanded="false" aria-controls="planInfo">ⓘ What do these mean?</button></div>
     <div class="planinfo" id="planInfo" hidden>
-      <p><strong>Lock-in week:</strong> go for it. All 4 sessions (upper, lower, full body, cross-train), at least 2 of the 3 runs (one run can be missed), and at least <span class="needN">6</span> days at 1,800. Hit all of it and the week locks in: +1 token, about 1 lb of fat. Twenty of those is the goal.</p>
+      <p><strong>Lock-in week:</strong> go for it. All 4 sessions (upper, lower, full body, cross-train), at least 2 of the 3 conditioning sessions, each a run or a Rep Strive air bike workout of any length (one can be missed), and at least <span class="needN">6</span> days at 1,800. Hit all of it and the week locks in: +1 token, about 1 lb of fat. Twenty of those is the goal.</p>
       <p><strong>Drop cloth:</strong> a planned week for when life gets messy: travel, holidays, being sick. Eat around maintenance, keep moving, no token on the line, no guilt. It protects the floor while life gets messy. Just keep going.</p>
     </div>
     <h3>Lifting and cross-training</h3>
     <div class="chips" id="lifts"></div>
-    <h3 id="runHead">Runs (20 minutes each)</h3>
+    <h3 id="runHead">Conditioning</h3>
     <div class="chips runs" id="runs"></div>
     <div class="runlog" id="runLog"></div>
     <p class="runtot" id="runTot"></p>
@@ -223,7 +226,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
     <div class="chips days" id="days"></div>
     <div class="status" id="status"></div>
     <h3>Notes</h3>
-    <textarea id="note" placeholder="Travel, how the runs felt, anything worth remembering"></textarea>
+    <textarea id="note" placeholder="Travel, how the workouts felt, anything worth remembering"></textarea>
   </section>
 
   <section class="card" aria-labelledby="foodh">
@@ -300,7 +303,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
       <label>Still to burn <input type="number" id="baseLeft" min="0" max="1000000" step="100"></label>
       <label>as of the end of <input type="date" id="baseDate"></label>
     </div>
-    <p class="note">A token needs a Lock-in week, all 4 sessions, at least 2 of the 3 runs, and at least that many days at 1,800 calories. Your data is always saved in this browser. Connect below to sync it between devices.</p>
+    <p class="note">A token needs a Lock-in week, all 4 sessions, at least 2 of the 3 conditioning sessions (a run or a Strive workout), and at least that many days at 1,800 calories. Your data is always saved in this browser. Connect below to sync it between devices.</p>
     <div class="set">
       <button class="btn" id="copy">Copy backup</button>
       <button class="btn" id="showRestore">Restore from backup</button>
@@ -384,15 +387,22 @@ function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start||Ob
 
 const wk=k=>S.weeks[k]||(S.weeks[k]={plan:null,s:Array(7).fill(false),d:Array(7).fill(false),note:''});
 const sess=w=>w.s.filter(Boolean).length, days=w=>w.d.filter(Boolean).length;
-// Run grace: all 4 lifts are required, but one of the 3 runs can be missed. So a week needs 6 of its 7 sessions.
+// Conditioning grace: all 4 lifts are required, but one of the 3 conditioning sessions (run or Strive) can be missed.
+// So a week needs 6 of its 7 sessions. Slots 4–6 of s are the conditioning slots ("runs" in older code and data).
 const RUNS_NEED=2, SESS_NEED=4+RUNS_NEED;
 const liftsDone=w=>(w.s||[]).slice(0,4).filter(Boolean).length, runsDone=w=>(w.s||[]).slice(4,7).filter(Boolean).length;
 const counted=w=>liftsDone(w)+Math.min(RUNS_NEED,runsDone(w));   // sessions that count toward the token (max SESS_NEED)
 const runMin=()=>S.runMin||20;
-// Every ticked run since the first week, with whatever minutes and miles were logged for it.
-function runTotals(){const t={runs:0,min:0,mi:0};
-  for(const [k,w] of Object.entries(S.weeks))if(k>=S.start)for(let i=0;i<3;i++)if((w.s||[])[4+i]){const x=(w.r||[])[i]||{};t.runs++;t.min+=x.min||0;t.mi+=x.mi||0}
+// Every ticked conditioning session since the first week: runs (minutes + miles) and Rep Strive air bike workouts
+// (r[i].kind==='bike': minutes only). Miles and the 🏃 totals are runs only.
+const isBike=(w,i)=>((w.r||[])[i]||{}).kind==='bike';
+function runTotals(){const t={runs:0,min:0,mi:0,bikes:0,bmin:0};
+  for(const [k,w] of Object.entries(S.weeks))if(k>=S.start)for(let i=0;i<3;i++)if((w.s||[])[4+i]){const x=(w.r||[])[i]||{};
+    if(x.kind==='bike'){t.bikes++;t.bmin+=x.min||0}else{t.runs++;t.min+=x.min||0;t.mi+=x.mi||0}}
   return t}
+// A conditioning slot as words, for summaries: "Run (25 min, 2.5 mi)", "Strive workout (15 min)".
+function condName(w,i){const x=(w.r||[])[i]||{},bits=[x.min?x.min+' min':'',x.kind!=='bike'&&x.mi?miles(x.mi)+' mi':''].filter(Boolean).join(', ');
+  return (x.kind==='bike'?'Strive workout':'Run')+(bits?` (${bits})`:'')}
 const hm=m=>m<60?`${m} min`:`${Math.floor(m/60)} h ${m%60} min`;
 const miles=x=>String(Math.round(x*100)/100);   // 5.16, 5.2, 5 (two decimals at most, no trailing zeros)
 const locked=w=>w.plan==='token'&&liftsDone(w)===4&&runsDone(w)>=RUNS_NEED&&days(w)>=S.need;
@@ -411,7 +421,7 @@ let lastCount=null;
 const TIERS=[{from:1,cls:'t1',name:'Bronze',emoji:'🥉'},{from:6,cls:'t2',name:'Silver',emoji:'🥈'},{from:11,cls:'t3',name:'Gold',emoji:'🥇'},{from:20,cls:'plat',name:'Platinum',emoji:'🏆'}];
 const tierOf=k=>TIERS.filter(t=>k>=t.from).pop();
 // The next token, while this week is a Lock-in week that isn't locked yet: segmented rings, one tick per
-// chip. Outer ring = days at 1,800 (S.need ticks), inner ring = the 6 sessions that count (4 lifts + 2 runs; a 3rd run is grace). Only this week counts.
+// chip. Outer ring = days at 1,800 (S.need ticks), inner ring = the 6 sessions that count (4 lifts + 2 conditioning; a 3rd is grace). Only this week counts.
 function progressNow(n){if(n>=GOAL)return null;const k=iso(monday(new Date())),w=S.weeks[k];
   if(!w||w.plan!=='token'||locked(w))return null;return{dd:Math.min(days(w),S.need),need:S.need,ss:counted(w)}}
 function ringsSvg({dd,need,ss}){
@@ -472,14 +482,19 @@ function render(){
   document.getElementById('pToken').setAttribute('aria-pressed',w.plan==='token');
   document.getElementById('pDrop').setAttribute('aria-pressed',w.plan==='drop');
   document.getElementById('lifts').innerHTML=LIFTS.map((l,i)=>chip(l,w.s[i],i,'s')).join('');
-  document.getElementById('runs').innerHTML=[0,1,2].map(i=>chip('Run '+(i+1),w.s[4+i],4+i,'s',runMin()+' min')).join('');
-  document.getElementById('runHead').textContent=`Runs (${runMin()} minutes each)`;
+  document.getElementById('runs').innerHTML=[0,1,2].map(i=>{const on=w.s[4+i],x=(w.r||[])[i]||{},b=x.kind==='bike';
+    return chip(on?(b?'🚲 Strive':'🏃 Run'):`Session ${i+1}`,on,4+i,'s',on?(x.min?x.min+' min':b?'air bike':runMin()+' min'):'run or Strive')}).join('');
+  document.getElementById('runHead').textContent=`Conditioning (a ${runMin()}-min run or a Strive workout)`;
   document.getElementById('runLog').innerHTML=[0,1,2].filter(i=>w.s[4+i]).map(i=>{const x=(w.r||[])[i]||{};
-    return `<div class="set"><span class="rl">Run ${i+1}</span><label><input type="number" class="rin" data-i="${i}" data-f="min" min="1" max="600" step="1" inputmode="numeric" value="${x.min??''}" aria-label="Run ${i+1} minutes"> min</label><label><input type="number" class="rin rmi" data-i="${i}" data-f="mi" min="0" max="100" step="0.01" inputmode="decimal" value="${x.mi??''}" aria-label="Run ${i+1} miles"> mi</label></div>`}).join('');
+    const b=x.kind==='bike';
+    return `<div class="set"><span class="rl">#${i+1}</span><span class="rkind" role="group" aria-label="Session ${i+1}: run or Strive"><button type="button" class="rk" data-i="${i}" data-k="run" aria-pressed="${!b}">🏃 Run</button><button type="button" class="rk" data-i="${i}" data-k="bike" aria-pressed="${b}">🚲 Strive</button></span><label><input type="number" class="rin" data-i="${i}" data-f="min" min="1" max="600" step="1" inputmode="numeric" value="${x.min??''}" aria-label="Session ${i+1} minutes"> min</label>${b?'':`<label><input type="number" class="rin rmi" data-i="${i}" data-f="mi" min="0" max="100" step="0.01" inputmode="decimal" value="${x.mi??''}" aria-label="Session ${i+1} miles"> mi</label>`}</div>`}).join('');
   const rt=runTotals();
-  document.getElementById('runTot').textContent=rt.runs?`Challenge so far: ${rt.runs} run${rt.runs>1?'s':''} · ${hm(rt.min)} · ${miles(rt.mi)} mi`:'';
+  const tot=[rt.runs?`${rt.runs} run${rt.runs>1?'s':''} · ${hm(rt.min)} · ${miles(rt.mi)} mi`:'',rt.bikes?`${rt.bikes} Strive workout${rt.bikes>1?'s':''}${rt.bmin?` · ${hm(rt.bmin)}`:''}`:''].filter(Boolean);
+  document.getElementById('runTot').textContent=tot.length?`Challenge so far: ${tot.join(' · ')}`:'';
   // Header pills: total miles and total minutes run across the challenge (same sums as the line above).
-  document.getElementById('runStats').hidden=!rt.runs;
+  document.getElementById('runStats').hidden=!rt.runs&&!rt.bikes;
+  document.getElementById('runMiles').hidden=document.getElementById('runMins').hidden=!rt.runs;
+  document.getElementById('bikeStat').hidden=!rt.bikes;document.getElementById('bikeStat').textContent=`🚲 ${rt.bikes} Strive`;
   document.getElementById('runMiles').textContent=`🏃 ${miles(rt.mi)} mi run`;
   document.getElementById('runMins').textContent=`⏱️ ${rt.min.toLocaleString()} min run`;
   document.getElementById('days').innerHTML=DAYN.map((l,i)=>chip(l,w.d[i],i,'d',fmt(addD(d0,i),{day:'numeric'}))).join('');
@@ -488,7 +503,7 @@ function render(){
   const s=sess(w), dd=days(w);
   if(locked(w)){st.className='status ok';st.innerHTML=`Locked in. Token #${tm[cur]} earned.<span>One more pound of fat gone.</span>`}
   else if(w.plan==='drop'){st.className='status';st.innerHTML=`Drop cloth week.<span>Eat around maintenance, keep lifting and running, and don't stress.</span>`}
-  else if(w.plan==='token'){const left=[],l=4-liftsDone(w),rn=Math.max(0,RUNS_NEED-runsDone(w));if(l)left.push(`${l} lift${l>1?'s':''}`);if(rn)left.push(`${rn} run${rn>1?'s':''}`);if(dd<S.need)left.push(`${S.need-dd} day${S.need-dd>1?'s':''} on target`);st.className='status';st.innerHTML=`Lock-in week in progress.<span>Still to go: ${left.join(' and ')}.</span>`}
+  else if(w.plan==='token'){const left=[],l=4-liftsDone(w),rn=Math.max(0,RUNS_NEED-runsDone(w));if(l)left.push(`${l} lift${l>1?'s':''}`);if(rn)left.push(`${rn} conditioning session${rn>1?'s':''}`);if(dd<S.need)left.push(`${S.need-dd} day${S.need-dd>1?'s':''} on target`);st.className='status';st.innerHTML=`Lock-in week in progress.<span>Still to go: ${left.join(' and ')}.</span>`}
   else{st.className='status';st.innerHTML=`No plan yet.<span>Sunday night, pick Lock-in week or Drop cloth.</span>`}
   const note=document.getElementById('note');if(document.activeElement!==note)note.value=w.note||'';
   document.getElementById('prev').disabled=cur===iso(monday(parse(S.start)));
@@ -681,7 +696,9 @@ function dayLines(k,indent){
 }
 // Copy day: a chat-ready summary for the coach: gong, food vs budget, protein vs goal, workouts that day
 // (sessions ticked on that date) and the week so far, meals, the deficit, and fat burned as an object.
-const SESSION_NAMES=['Upper body','Lower body','Full body','Cross-train','Run 1','Run 2','Run 3'];
+const SESSION_NAMES=['Upper body','Lower body','Full body','Cross-train','Conditioning 1','Conditioning 2','Conditioning 3'];
+// Session j of week w as words: lift names as above; conditioning slots say what they were (condName).
+const sessWord=(w,j)=>j<4?SESSION_NAMES[j]:condName(w,j-4);
 function summaryDay(k){
   const list=dayFoods(k),d=parse(k),b=deficitBank(),mon=iso(monday(d)),w=S.weeks[mon]||{plan:null,s:[],d:[],sd:[]},i=(d.getDay()+6)%7;
   const gong=!!(w.d||[])[i],t=dayTotals(list),out=[];
@@ -689,7 +706,7 @@ function summaryDay(k){
   if(list.length){const left=TARGET-t.cal;
     out.push(`Ate ${fnum(t.cal)} of ${fnum(TARGET)} cal (${left>=0?fnum(left)+' under':fnum(-left)+' over'}) · Protein ${fnum(t.p)} g (goal ${PROTEIN.min}–${PROTEIN.aim}) · Carbs ${fnum(t.c)} g · Fat ${fnum(t.f)} g · Fiber ${fnum(t.fib)} g`)}
   else out.push('Food: nothing logged.');
-  const today=SESSION_NAMES.filter((_,j)=>(w.s||[])[j]&&(w.sd||[])[j]===k),done=SESSION_NAMES.filter((_,j)=>(w.s||[])[j]);
+  const today=[0,1,2,3,4,5,6].filter(j=>(w.s||[])[j]&&(w.sd||[])[j]===k).map(j=>sessWord(w,j)),done=[0,1,2,3,4,5,6].filter(j=>(w.s||[])[j]).map(j=>sessWord(w,j));
   out.push(`Workouts: ${today.length?today.join(', '):'none ticked this day'}`);
   const plan=w.plan==='token'?'Lock-in week':w.plan==='drop'?'Drop cloth week':'Week';
   out.push(`${plan} so far: ${done.length} of 7 sessions${done.length?` (${done.join(', ').toLowerCase()})`:''} · ${(w.d||[]).filter(Boolean).length} of ${w.plan==='token'?S.need:7} days at ${fnum(TARGET)}`);
@@ -702,7 +719,7 @@ function summaryDay(k){
 }
 function summaryWeek(k){
   const mon=monday(parse(k)),w=S.weeks[iso(mon)]||{plan:null,s:[],d:[]},b=deficitBank(),lines=[];
-  const names=['upper','lower','full body','cross-train','run 1','run 2','run 3'],done=names.filter((_,i)=>(w.s||[])[i]);
+  const done=[0,1,2,3,4,5,6].filter(i=>(w.s||[])[i]).map(i=>i<4?['upper','lower','full body','cross-train'][i]:condName(w,i-4).replace(/^Run/,'run').replace(/^Strive/,'Strive'));
   lines.push(`Week of ${fmt(mon)} – ${fmt(addD(mon,6))}: ${w.plan==='token'?'Lock-in week':w.plan==='drop'?'Drop cloth (planned break week)':'no plan'}${locked(w)?' · LOCKED IN 🎉':''}`);
   lines.push(`Sessions: ${done.length?done.join(', '):'none yet'} (${done.length}/7) · Days at 1,800: ${(w.d||[]).filter(Boolean).length}/7 (need ${S.need})`);
   let logged=0,sum={cal:0,p:0,c:0,f:0,fib:0};
@@ -794,6 +811,12 @@ document.getElementById('fForm').addEventListener('submit',ev=>{ev.preventDefaul
 document.getElementById('note').addEventListener('input',e=>{if(readOnly)return;wk(cur).note=e.target.value;changed(cur)});
 document.getElementById('note').addEventListener('blur',render);
 document.getElementById('need').addEventListener('change',e=>{if(readOnly)return render();const v=Math.min(7,Math.max(1,parseInt(e.target.value,10)||6));S.need=v;changed('settings');render()});
+// 🏃 Run / 🚲 Strive switch on a ticked conditioning slot. A Strive workout keeps its minutes, drops miles.
+document.getElementById('runLog').addEventListener('click',e=>{const k=e.target.closest('.rk');if(!k||readOnly)return;
+  const w=wk(cur),i=+k.dataset.i;w.r=w.r||[null,null,null];const x={...(w.r[i]||{min:null,mi:null})};
+  // Ticking a slot pre-fills the run length; that number means nothing for a Strive workout, so drop it when it's
+  // still exactly the default (a real time the user typed stays).
+  if(k.dataset.k==='bike'){x.kind='bike';x.mi=null;if(x.min===runMin())x.min=null}else delete x.kind;w.r[i]=x;changed(cur);render()});
 document.getElementById('runLog').addEventListener('change',e=>{const el=e.target.closest('.rin');if(!el)return;if(readOnly)return render();
   const w=wk(cur),i=+el.dataset.i,v=+el.value,ok=el.value!==''&&Number.isFinite(v)&&v>0;w.r=w.r||[null,null,null];
   const x=w.r[i]||{min:null,mi:null};x[el.dataset.f]=ok?(el.dataset.f==='mi'?Math.round(Math.min(v,100)*100)/100:Math.round(Math.min(v,600))):null;w.r[i]=x;
@@ -812,7 +835,7 @@ document.getElementById('doRestore').addEventListener('click',()=>{if(readOnly)r
   // Normalize every week so a hand-edited or older backup can't break render(), and stamp it as the newest edit.
   const now=Date.now(),weeks={};
   for(const [k,w] of Object.entries(p.weeks)){if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||!w)continue;
-    weeks[k]={plan:w.plan==='token'||w.plan==='drop'?w.plan:null,s:Array.from({length:7},(_,i)=>!!(w.s||[])[i]),d:Array.from({length:7},(_,i)=>!!(w.d||[])[i]),sd:Array.from({length:7},(_,i)=>/^\d{4}-\d{2}-\d{2}$/.test((w.sd||[])[i]||'')?w.sd[i]:null),r:[0,1,2].map(i=>{const x=(w.r||[])[i],q=(v,m)=>{v=+v;return Number.isFinite(v)&&v>0?Math.min(v,m):null};if(!x)return null;const min=q(x.min,600),mi=q(x.mi,100);return min||mi?{min,mi}:null}),note:String(w.note||''),u:now}}
+    weeks[k]={plan:w.plan==='token'||w.plan==='drop'?w.plan:null,s:Array.from({length:7},(_,i)=>!!(w.s||[])[i]),d:Array.from({length:7},(_,i)=>!!(w.d||[])[i]),sd:Array.from({length:7},(_,i)=>/^\d{4}-\d{2}-\d{2}$/.test((w.sd||[])[i]||'')?w.sd[i]:null),r:[0,1,2].map(i=>{const x=(w.r||[])[i],q=(v,m)=>{v=+v;return Number.isFinite(v)&&v>0?Math.min(v,m):null};if(!x)return null;const bike=x.kind==='bike',min=q(x.min,600),mi=bike?null:q(x.mi,100);if(!(min||mi||bike))return null;const o={min,mi};if(bike)o.kind='bike';return o}),note:String(w.note||''),u:now}}
   const urges={},lvl=x=>(x>=1&&x<=10)?Math.round(x):null;
   for(const [id,x] of Object.entries(p.urges||{})){if(!/^[a-z0-9]{4,40}$/.test(id)||!x||!+x.t)continue;
     urges[id]={t:+x.t,strength:lvl(x.strength),trigger:['habit','feeling','now','unsure','hungry'].includes(x.trigger)?x.trigger:null,feeling:x.feeling?String(x.feeling).slice(0,40):null,

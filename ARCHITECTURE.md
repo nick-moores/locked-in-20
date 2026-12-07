@@ -46,10 +46,11 @@ Data always lives in the browser's localStorage. When a device is connected with
   weeks: {
     "2026-11-30": {                                  // that week's Monday, local time
       plan: "token" | "drop" | null,                  // shown as "Lock-in week" / "Drop cloth"
-      s: [7 booleans],   // 0 Upper, 1 Lower, 2 Full body, 3 Cross-train, 4–6 Runs 1–3
+      s: [7 booleans],   // 0 Upper, 1 Lower, 2 Full body, 3 Cross-train, 4–6 Conditioning 1–3 ("runs" in older code)
       d: [7 booleans],   // Mon … Sun at 1,800 calories
       sd: [7 dates|null], // the day each session was ticked
-      r: [3 × { min, mi } | null],   // Runs 1–3: minutes and miles (either may be blank); summed for the challenge totals
+      r: [3 × { min, mi, kind? } | null],   // Conditioning 1–3: kind "bike" = a Rep Strive air bike workout (any length,
+                                            // minutes only); no kind = a run (minutes and miles, either may be blank)
       note: "", u: 1764500000000
     }
   },
@@ -97,7 +98,7 @@ Data always lives in the browser's localStorage. When a device is connected with
 - `locked-in-20-pass`: the passphrase, saved after the server accepts it.
 - `locked-in-20-linked`: `"1"` once this device has been reconciled with the synced copy.
 
-**One tap, start to finish** (tapping "Run 2" on a connected phone):
+**One tap, start to finish** (tapping "Session 2" under Conditioning on a connected phone):
 1. The shared click listener on `<main>` finds the chip and flips `w.s[5]` for the open week, `cur`.
 2. `changed(cur)` stamps the week's `u` with the current time, calls `save()` to write `S` to localStorage, adds `cur` to the pending list, and calls `app.onChange()`.
 3. `render()` recounts tokens (`tokenMap()` → `locked()`) and redraws the page. That's instant and doesn't wait for the network.
@@ -199,6 +200,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | Change the gong sound, animation or overlay look | `gong.js`: `playGong()` for the sound (`base` sets the pitch, `partials` the tone), and `CSS` / `SVG` for the visuals |
 | Change the in-progress token (segmented rings) | `index.html`: `progressNow()` decides when it shows (this week is a Lock-in week, not locked yet), `ringsSvg()` draws it (outer ring = days at 1,800, `S.need` ticks; inner ring = the 6 sessions that count: 4 lifts + 2 runs, via `counted()`), and the `.tok.prog`, `.rb` / `.rd` / `.rs` CSS. |
 | Change the "days rung" counter or the streak | `index.html`: in `render()`, `rung` counts every ticked day in `S.weeks`, including weeks before First week. `streak` counts consecutive ticked days back from today, starting from yesterday if today isn't ticked yet, since today isn't over. The pills are `#gongCount` and `#streak` in `.gstats`. |
+| Change Conditioning (run or Strive) | `index.html`: the chip labels in `render()` (`🏃 Run` / `🚲 Strive` / `Session n`), the `.rk` Run/Strive switch in each `#runLog` row and its click handler (switching to Strive drops miles, and drops minutes still equal to the run-length default), `isBike()`, `condName()` / `sessWord()` for summaries, `runTotals()` (runs and Strive counted separately; miles are runs only, shown in `#runMiles`/`#runMins`, with Strive as `#bikeStat`). Storage: `cleanRuns()` in `lib/store.js` keeps `kind: "bike"` even with no minutes. Claude: `log_run` takes `kind: "run" | "strive"`, and `runsOf()` / `runTotals()` in `lib/mcp.js` report `conditioning` and `conditioning_totals`. The Lock-in rule is unchanged: 2 of the 3 slots count, whatever kind. |
 | Change the run totals (miles and minutes run) | `index.html`: `runTotals()` sums every ticked run from First week on. They show as the `#runMiles` and `#runMins` pills in `#runStats` in the header (hidden until a run is ticked) and as the "Challenge so far" line (`#runTot`) under the week's runs. `runTotals()` in `lib/mcp.js` gives Claude the same numbers; keep the two the same. |
 | Change what the celebration says or when it rings | `index.html`: `celebrate()`, `logDay()` and the day-chip branch of the `<main>` click listener |
 | Change urge-surfing wording, triggers, feelings or tips | `urge.js`: `TRIGGERS`, `FEELINGS`, `COACHING` and `CHOICES` at the top. A new trigger or choice also needs its name added to `cleanUrge()` in `api/data.js` and to the restore cleanup in `index.html`. |

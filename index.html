@@ -188,7 +188,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
       <div class="gstats" aria-live="polite"><span class="gcount" id="gongCount">🔔 0 days rung</span><span class="gcount" id="streak">🔥 0-day streak</span></div>
       <div class="row"><button class="gongb" data-ago="1">Yesterday</button><button class="gongb" data-ago="0">Today</button></div>
     </div>
-    <div class="gstats rstats" id="runStats" aria-live="polite" hidden><span class="gcount" id="runMiles">🏃 0 mi run</span><span class="gcount" id="runMins">⏱️ 0 min run</span><span class="gcount" id="bikeStat" hidden>🚲 0 Strive</span></div>
+    <div class="gstats rstats" id="runStats" aria-live="polite" hidden><span class="gcount" id="runMiles">🏃 0 mi run</span><span class="gcount" id="runMins">⏱️ 0 min run</span><span class="gcount" id="bikeStat" hidden>🚲 0 Strive</span><span class="gcount" id="exCal" hidden title="Exercise calories across the challenge: runs at 2/3 of the Peloton readout, Strive as shown. For information only: never part of the deficit bank.">💪 0 cal burned</span></div>
     <button class="urgeb" id="urgeBtn">🌊 Riding an urge? Take 5 minutes</button>
   </div>
   <div class="wallet" id="wallet" aria-label="Token wallet"></div>
@@ -497,6 +497,8 @@ function render(){
   document.getElementById('runTot').textContent=tot.length?`Challenge so far: ${tot.join(' · ')}`:'';
   // Header pills: total miles and total minutes run across the challenge (same sums as the line above).
   document.getElementById('runStats').hidden=!rt.runs&&!rt.bikes;
+  // 💪 exercise calories (runs counted at 2/3, Strive as shown). Informational: never touches the deficit bank.
+  const exCal=rt.rcal+rt.bcal;document.getElementById('exCal').hidden=!exCal;document.getElementById('exCal').textContent=`💪 ${exCal.toLocaleString()} cal burned`;
   document.getElementById('runMiles').hidden=document.getElementById('runMins').hidden=!rt.runs;
   document.getElementById('bikeStat').hidden=!rt.bikes;document.getElementById('bikeStat').textContent=`🚲 ${rt.bikes} Strive${rt.bcal?` · ${rt.bcal.toLocaleString()} cal`:''}`;
   document.getElementById('runMiles').textContent=`🏃 ${miles(rt.mi)} mi run`;

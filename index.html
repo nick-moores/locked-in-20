@@ -25,7 +25,20 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,syste
 header{background:var(--red);color:var(--chalk);background-image:repeating-linear-gradient(180deg,transparent 0 46px,rgba(255,255,255,.13) 46px 48px)}
 h1{font-stretch:112%;font-weight:800;font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0 0 6px;text-wrap:balance}
 .big{font-stretch:112%;font-weight:800;font-size:clamp(56px,11vw,96px);line-height:1}
-.sub{font-size:17px;opacity:.92}
+.sub{font-size:17px;opacity:.92;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* Private tallies: opened by pressing and holding the headline line (#sub). Nothing on the page points to it. */
+.tly{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px}
+.tly[hidden]{display:none}
+.tlyc{background:var(--card);color:var(--ink);border-radius:16px;padding:18px;width:min(380px,100%);box-shadow:0 12px 40px rgba(0,0,0,.35)}
+.tlyr{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.tlyr input{font:inherit;font-weight:700;border:0;background:none;color:inherit;padding:2px 0;width:100%}
+.tlyr input:focus{outline:none;border-bottom:1px dashed var(--mute)}
+.tlyn{font-stretch:112%;font-weight:800;font-size:36px;line-height:1;text-align:right}
+.tlyw{font-size:13px;color:var(--mute)}
+.tlyb{display:flex;gap:8px;justify-content:flex-end}
+.tlyb button,.tlyx{font:inherit;font-weight:700;border:1px solid var(--line);background:none;color:inherit;border-radius:10px;padding:6px 12px;cursor:pointer}
+.tlyb button[data-d="1"]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.tlyx{display:block;margin:14px 0 0 auto}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:28px;align-items:center}
 .wallet{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .tok{aspect-ratio:1;border-radius:50%;border:2px dashed rgba(255,255,255,.55);display:grid;place-items:center;font-weight:800;font-stretch:112%;font-size:clamp(14px,2.4vw,20px);color:rgba(255,255,255,.6)}
@@ -176,6 +189,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
 <body>
 <div class="ro" id="roBanner" hidden>👀 Read-only coach view. Nothing you tap here changes the tracker.</div>
 <div class="sb" id="syncBanner" role="status" hidden><span id="sbText"></span><button id="sbGo">Fix</button><button class="sbx" id="sbX" aria-label="Hide until next visit">×</button></div>
+<div class="tly" id="tally" hidden role="dialog" aria-modal="true" aria-label="Tally"><div class="tlyc"><div id="tlyRows"></div><button class="tlyx" id="tlyX">Done</button></div></div>
 <header class="band"><div class="wrap hero">
   <div>
     <h1>20 Locked-In Weeks</h1>
@@ -362,13 +376,14 @@ const fmt=(d,o)=>d.toLocaleDateString('en-US',o||{month:'short',day:'numeric'});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let S;
-function fresh(){const w={};let d=parse('2026-11-30');while(d<parse('2027-01-04')){w[iso(d)]={plan:'drop',s:Array(7).fill(false),d:Array(7).fill(false),note:''};d=addD(d,7)}return{need:6,start:'2026-11-30',weeks:w,urges:{},foods:{},saved:{}}}
+function fresh(){const w={};let d=parse('2026-11-30');while(d<parse('2027-01-04')){w[iso(d)]={plan:'drop',s:Array(7).fill(false),d:Array(7).fill(false),note:''};d=addD(d,7)}return{need:6,start:'2026-11-30',weeks:w,urges:{},foods:{},saved:{},tally:{}}}
 function load(){try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&p.weeks)return p}}catch(e){}return fresh()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 S=load();
 S.urges=S.urges||{};   // urge-surfing sessions (urge.js); older saves don't have this
 S.foods=S.foods||{};   // food entries, usually logged through Claude (lib/mcp.js); {date,t,name,cal,p,c,f,fib,meal,src,deleted,u}
 S.saved=S.saved||{};   // saved foods (regulars), per serving; managed through Claude
+S.tally=S.tally||{};   // private tallies (+1 entries and their labels); never synced to the coach view or Claude
 const TARGET=1800;     // daily calorie target shown in the food log
 const PROTEIN={min:135,aim:150};   // protein goal: at least 135 g, aiming for 150. Never decides the win; calories do.
 const LB_SEEN='locked-in-20-lb-seen';   // localStorage: how many whole pounds this device has already celebrated
@@ -380,9 +395,9 @@ function getPending(){try{return JSON.parse(localStorage.getItem(PENDING))||[]}c
 function setPending(p){try{localStorage.setItem(PENDING,JSON.stringify([...new Set(p)]))}catch(e){}}
 // Call after every edit. k = a week key ('2026-11-30') or 'settings'. u = when it was last edited (ms).
 // Keys: a week ('2026-11-30'), 'settings', or an urge session ('urge:<id>').
-function changed(k){if(k==='settings')S.u=Date.now();else if(k.startsWith('urge:'))S.urges[k.slice(5)].u=Date.now();else if(k.startsWith('food:'))S.foods[k.slice(5)].u=Date.now();else if(k.startsWith('saved:'))S.saved[k.slice(6)].u=Date.now();else wk(k).u=Date.now();save();setPending([...getPending(),k]);app.onChange()}
+function changed(k){if(k==='settings')S.u=Date.now();else if(k.startsWith('urge:'))S.urges[k.slice(5)].u=Date.now();else if(k.startsWith('food:'))S.foods[k.slice(5)].u=Date.now();else if(k.startsWith('saved:'))S.saved[k.slice(6)].u=Date.now();else if(k.startsWith('tally:'))S.tally[k.slice(6)].u=Date.now();else wk(k).u=Date.now();save();setPending([...getPending(),k]);app.onChange()}
 // True if this device holds anything beyond the starting defaults.
-function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start||Object.keys(S.urges||{}).length||Object.keys(S.foods||{}).length||Object.keys(S.saved||{}).length)return true;
+function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start||Object.keys(S.urges||{}).length||Object.keys(S.foods||{}).length||Object.keys(S.saved||{}).length||Object.keys(S.tally||{}).length)return true;
   return Object.entries(S.weeks).some(([k,w])=>w.note||w.s.some(Boolean)||w.d.some(Boolean)||(w.plan||null)!==((f.weeks[k]||{}).plan||null))}
 
 const wk=k=>S.weeks[k]||(S.weeks[k]={plan:null,s:Array(7).fill(false),d:Array(7).fill(false),note:''});
@@ -474,8 +489,13 @@ function render(){
   document.getElementById('count').firstChild.nodeValue=String(n);
   // The real fat burned from the calorie log (same number as the Deficit bank card), not the token count,
   // floored to one decimal so it never claims more than you've done. Falls back to tokens if milestones.js is missing.
-  const fatLb=window.milestones?`${(Math.floor(fatBurned(deficitBank()).lb*10)/10).toFixed(1)} lb of fat burned`:`about ${n} lb of fat`;
-  document.getElementById('sub').textContent=`tokens earned · ${fatLb} · ${Math.max(0,GOAL-n)} to go`;
+  // Headline: calories banked so far (goal − what's left), counted the conservative way: today joins only once its
+  // gong is rung (lockedBank), so it always matches the lb figure beside it. Falls back to tokens if milestones.js is missing.
+  const tokW=`${n} token${n===1?'':'s'}`;
+  if(window.milestones){const lb=fatBurned(deficitBank()),cal=Math.max(0,Math.floor(lockedBank(deficitBank()).done));
+    // Each part stays on one line, so a narrow phone wraps between parts, never inside one.
+    document.getElementById('sub').innerHTML=[`🔥 ${fnum(cal)} cal banked`,`${(Math.floor(lb.lb*10)/10).toFixed(1)} lb of fat gone`,tokW].map(t=>`<span style="white-space:nowrap">${t}</span>`).join(' · ')}
+  else document.getElementById('sub').textContent=`${tokW} earned · about ${n} lb of fat`;
   const pg=progressNow(n);
   document.getElementById('wallet').innerHTML=Array.from({length:GOAL},(_,i)=>{const t=tierOf(i+1),label=t.cls==='plat'?'🏆':i+1;
     if(pg&&i===n)return `<div class="tok ${t.cls} prog" aria-label="${t.name} token ${i+1}, in progress: ${pg.dd} of ${pg.need} days, ${pg.ss} of ${SESS_NEED} sessions">${ringsSvg(pg)}<span>${label}</span></div>`;
@@ -859,14 +879,51 @@ document.getElementById('doRestore').addEventListener('click',()=>{if(readOnly)r
   for(const [id,x] of Object.entries(p.saved||{})){if(!/^[a-z0-9]{4,40}$/.test(id)||!x||!String(x.name||'').trim())continue;
     saved[id]={name:String(x.name).trim().slice(0,80),serving:String(x.serving||'1 serving').slice(0,60),grams:n(x.grams,5000),cal:n(x.cal,5000)||0,p:n(x.p,500),c:n(x.c,500),f:n(x.f,500),fib:n(x.fib,500),deleted:!!x.deleted,u:now};
     if(Array.isArray(x.items)){const it=x.items.filter(i=>i&&String(i.name||'').trim()).slice(0,20).map(i=>({name:String(i.name).trim().slice(0,120),cal:n(i.cal,5000)||0,p:n(i.p,500),c:n(i.c,500),f:n(i.f,500),fib:n(i.fib,500)}));if(it.length)saved[id].items=it}}
-  S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,urges,foods,saved,u:now,
+  const tally={};
+  for(const [id,x] of Object.entries(p.tally||{})){if(!/^[a-z0-9]{4,40}$/.test(id)||!x)continue;
+    if(id==='names'){tally.names={a:String(x.a||'').slice(0,24),b:String(x.b||'').slice(0,24),u:now};continue}
+    if(/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&(x.k==='a'||x.k==='b'))tally[id]={date:x.date,k:x.k,t:+x.t||0,deleted:!!x.deleted,u:now}}
+  S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,urges,foods,saved,tally,u:now,
     maint:n(p.maint,10000)||null,goal:n(p.goal,1000000)||null,baseDate:/^\d{4}-\d{2}-\d{2}$/.test(p.baseDate||'')?p.baseDate:null,baseLeft:n(p.baseLeft,1000000),runMin:n(p.runMin,180)||null};
   save();setPending(['*']);app.onChange();document.getElementById('restoreBox').hidden=true;render();msg('Backup restored.')}catch(e){msg('That doesn’t look like a backup from this tracker.')}});
 
 // The only door between this file and sync.js. sync.js replaces onChange with its own scheduler.
+// ---------- Private tallies ----------
+// Two plain counters, a and b, with labels you choose (stored as tally "names", synced only between your own devices).
+// Opened by pressing and holding the headline line. Hidden from the coach view and from Claude's tools.
+let tallyOpen=false,tallyTimer=null;
+const tallyNames=()=>S.tally.names||{a:'',b:''};
+function tallyCount(k,from,to){return Object.values(S.tally).filter(x=>x&&x.k===k&&!x.deleted&&(!from||x.date>=from)&&(!to||x.date<to)).length}
+function renderTally(){
+  const nm=tallyNames(),wk0=iso(monday(new Date())),wkP=iso(addD(monday(new Date()),-7));
+  document.getElementById('tlyRows').innerHTML=['a','b'].map(k=>{
+    const all=tallyCount(k),tw=tallyCount(k,wk0),lw=tallyCount(k,wkP,wk0),arr=tw>lw?'↑':tw<lw?'↓':'→';
+    return `<div class="tlyr"><input data-k="${k}" value="${esc(nm[k]||'')}" placeholder="${k.toUpperCase()}" maxlength="24" aria-label="Label">
+      <div class="tlyn">${all}</div><div class="tlyw">This week ${tw} ${arr} last week ${lw}</div>
+      <div class="tlyb"><button data-k="${k}" data-d="-1" aria-label="Take one off">−1</button><button data-k="${k}" data-d="1">+1</button></div></div>`}).join('');
+}
+function openTally(){if(readOnly)return;tallyOpen=true;renderTally();document.getElementById('tally').hidden=false}
+function closeTally(){tallyOpen=false;document.getElementById('tally').hidden=true}
+(()=>{const sub=document.getElementById('sub'),stop=()=>{clearTimeout(tallyTimer);tallyTimer=null};
+  sub.addEventListener('pointerdown',()=>{stop();tallyTimer=setTimeout(()=>{tallyTimer=null;openTally()},700)});
+  for(const ev of ['pointerup','pointerleave','pointercancel','pointermove'])sub.addEventListener(ev,e=>{if(ev==='pointermove'&&!(Math.abs(e.movementX)+Math.abs(e.movementY)>6))return;stop()});
+  sub.addEventListener('contextmenu',e=>e.preventDefault());
+  const box=document.getElementById('tally');
+  box.addEventListener('click',e=>{
+    if(e.target===box||e.target.id==='tlyX')return closeTally();
+    const b=e.target.closest('button[data-d]');if(!b||readOnly)return;const k=b.dataset.k;
+    if(b.dataset.d==='1'){const id=newId();S.tally[id]={date:iso(new Date()),k,t:Date.now(),deleted:false};changed('tally:'+id)}
+    else{const last=Object.entries(S.tally).filter(([i,x])=>i!=='names'&&x.k===k&&!x.deleted).sort((p,q)=>(q[1].t||0)-(p[1].t||0))[0];
+      if(!last)return;last[1].deleted=true;changed('tally:'+last[0])}
+    renderTally()});
+  box.addEventListener('change',e=>{const i=e.target.closest('input[data-k]');if(!i||readOnly)return;
+    S.tally.names={...tallyNames(),[i.dataset.k]:i.value.trim().slice(0,24)};changed('tally:names')});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&tallyOpen)closeTally()});
+})();
+
 const app={
   getState:()=>S,
-  replaceState(next){S=next;S.urges=S.urges||{};S.foods=S.foods||{};S.saved=S.saved||{};save();render()},
+  replaceState(next){S=next;S.urges=S.urges||{};S.foods=S.foods||{};S.saved=S.saved||{};S.tally=S.tally||{};save();render();if(tallyOpen)renderTally()},
   fresh, save, render, changed, hasUserData, getPending, setPending, setReadOnly, isReadOnly:()=>readOnly, setSyncState,
   onChange(){}
 };

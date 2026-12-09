@@ -19,7 +19,7 @@ Without step 2 and 3 the page still works on one device, saving to that browser 
 | Variable | Needed for | Notes |
 | --- | --- | --- |
 | `SYNC_PASSPHRASE` | Syncing devices | Long and random. You type it once on each device. |
-| `SYNC_VIEW_PASSPHRASE` | Optional coach view | Read-only. Never sees urge-session notes. |
+| `SYNC_VIEW_PASSPHRASE` | Optional coach view | Read-only. Never sees urge-session notes or private tallies. |
 | `MCP_SECRET` | Claude's connector | At least 32 characters, e.g. `openssl rand -hex 32`. The connector URL is `https://<your-site>/api/mcp/<MCP_SECRET>`. |
 | `USDA_API_KEY` | Food lookups | Free from [FoodData Central](https://fdc.nal.usda.gov/api-key-signup). Without it, Claude estimates. |
 | `TRACKER_TZ` | Optional | Your time zone, e.g. `America/New_York`. Default `America/Los_Angeles`. |

@@ -95,6 +95,7 @@ Data always lives in the browser's localStorage. When a device is connected with
 - Hash `urges`: each field is a session id, and its value is that session as JSON, including `u`.
 - Hash `foods`: each field is an entry id, and its value is that entry as JSON, including `u` and `deleted`.
 - Hash `saved`: each field is a saved-food id, and its value is that food's per-serving nutrition as JSON.
+- Hash `tally`: private tallies. Each field is an entry id with `{date, k: "a" | "b", t, deleted, u}`; the field `names` holds the two labels `{a, b, u}`.
 - String `settings`: `{need, start, maint, goal, baseDate, baseLeft, u}`.
 
 **Other localStorage keys:**
@@ -166,6 +167,10 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 
 **Sync status on the page:** every time `sync.js` updates its panel (`showStatus()`), it also calls `app.setSyncState({kind, text})`. `index.html` (`renderSync()`) shows a quiet "✓ Synced 2:18 PM" / "Syncing…" / "Changes waiting to sync" line under the token count when all is well. When the device isn't syncing, it shows a dark banner at the top with a button that jumps to the Sync panel. That covers: not connected (`off`), waiting for you to choose which copy wins (`asking`), a failed sync or changed passphrase (`problem`), and `sync.js` failing to load (`unavailable`). × hides the banner until the next visit. The coach's read-only view never shows it.
 
+**Headline line** (`#sub` under the token count): `🔥 <cal> cal banked · <lb> lb of fat gone · <n> tokens`. Calories banked are the goal minus what's left, counted the same conservative way as the fat figure (`lockedBank()`: today joins only once its gong is rung), so the two numbers always agree.
+
+**Private tallies:** pressing and holding the headline line for 0.7 s opens two plain counters, A and B, whose labels you type yourself (stored in `S.tally.names`, so the code holds no labels). +1 adds a dated entry for today; −1 marks the latest one deleted. Each shows the season total and this week against last week. They sync between your own devices like urge sessions (`tally:<id>` pending keys), but the read-only key gets an empty `tally` (`readAll()` in `lib/store.js`), Claude's tools drop it on load (`lib/mcp.js`), and no summary or coach copy mentions them. The page has no button or hint pointing to them, and the coach view can't open them.
+
 **Not connected or offline:** steps 1–3 work the same, and pending keeps growing until the next successful sync. If `sync.js` can't load, the panel says so and the tracker keeps working.
 
 ## 3. The Load-Bearing Files
@@ -227,7 +232,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 
 ## Fragile spots
 
-- **The read-only key hides urge notes, not week notes.** If a week note is private, it's visible to anyone with the view passphrase.
+- **The read-only key hides urge notes and private tallies, not week notes.** If a week note is private, it's visible to anyone with the view passphrase.
 - **The passphrase is the only lock.** Anyone who has it can read and overwrite your tracker. Wrong guesses are slowed by half a second each, but there's no lockout, so make the passphrase long. It's stored in plain text in each connected browser's localStorage.
 - **Newest edit wins, by each device's clock.** If one device's clock is badly off, its edits can wrongly win or lose. The server compares and then writes in two steps, so two devices saving the same week in the same instant could still overwrite each other. That's fine for one person.
 - **The gong is silent if the iPhone's ring/silent switch is on.** Web Audio follows the switch, and iPhones ignore the vibration request.

@@ -5,7 +5,7 @@
    Environment variables (Vercel project settings):
      SYNC_PASSPHRASE        the passphrase you type on each device (read and write)
      SYNC_VIEW_PASSPHRASE   optional read-only passphrase, e.g. for a coach: can load, never save,
-                            and urge-session notes are left out of what it sees
+                            and urge-session notes and private tallies are left out of what it sees
      KV_REST_API_URL / _TOKEN   Upstash Redis (see lib/store.js) */
 import crypto from 'node:crypto';
 import { configured, readAll, write } from '../lib/store.js';

@@ -472,7 +472,10 @@ function chip(label,on,i,grp,sub){return `<button class="chip" aria-pressed="${o
 function render(){
   const tm=tokenMap(), n=Object.keys(tm).length, w=wk(cur), d0=parse(cur);
   document.getElementById('count').firstChild.nodeValue=String(n);
-  document.getElementById('sub').textContent=`tokens earned · about ${n} lb of fat · ${Math.max(0,GOAL-n)} to go`;
+  // The real fat burned from the calorie log (same number as the Deficit bank card), not the token count,
+  // floored to one decimal so it never claims more than you've done. Falls back to tokens if milestones.js is missing.
+  const fatLb=window.milestones?`${(Math.floor(fatBurned(deficitBank()).lb*10)/10).toFixed(1)} lb of fat burned`:`about ${n} lb of fat`;
+  document.getElementById('sub').textContent=`tokens earned · ${fatLb} · ${Math.max(0,GOAL-n)} to go`;
   const pg=progressNow(n);
   document.getElementById('wallet').innerHTML=Array.from({length:GOAL},(_,i)=>{const t=tierOf(i+1),label=t.cls==='plat'?'🏆':i+1;
     if(pg&&i===n)return `<div class="tok ${t.cls} prog" aria-label="${t.name} token ${i+1}, in progress: ${pg.dd} of ${pg.need} days, ${pg.ss} of ${SESS_NEED} sessions">${ringsSvg(pg)}<span>${label}</span></div>`;

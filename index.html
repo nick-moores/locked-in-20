@@ -470,7 +470,9 @@ function setReadOnly(on){readOnly=!!on;try{on?localStorage.setItem(VIEWER,'1'):l
 let syncState={kind:'starting',text:''},sbHidden=false;
 const SB={off:['This device isn’t syncing.','Connect'],asking:['Sync is waiting for you to choose which copy to keep.','Choose'],
   problem:['Sync isn’t working right now.','See why'],unavailable:['Sync couldn’t load (offline?). Changes are saved on this device.','Details']};
-function setSyncState(st){syncState=st;renderSync()}
+function setSyncState(st){syncState=st;renderSync();
+  // A finished sync (ok) or no sync at all (off): the data on screen is now the real data. Re-render, then celebrate.
+  if(!dataFresh&&(st.kind==='ok'||st.kind==='off')){dataFresh=true;render();checkReveal()}}
 function renderSync(){
   const k=syncState.kind,b=document.getElementById('syncBanner'),line=document.getElementById('syncLine');
   const show=!readOnly&&!sbHidden&&SB[k];
@@ -625,7 +627,13 @@ function lockedBank(b){const t=iso(new Date());if(rungOn(new Date()))return b;
   const td=b.days.find(x=>x.k===t&&x.logged);return{...b,days:b.days.filter(x=>x.k!==t),done:b.done-(td?td.def:0)}}
 const fatBurned=b=>window.milestones.compute(lockedBank(b),{baseDate:dset('baseDate'),baseLeft:dset('baseLeft')});
 const revealHeld=()=>(S.weeks[iso(monday(new Date()))]||{}).plan==='drop';
-function checkReveal(){if(!window.milestones||readOnly)return false;return window.milestones.maybeReveal(fatBurned(deficitBank()),{held:revealHeld()})}
+// Celebrate only from fresh data. On a connected device the page first draws from this browser's last saved copy,
+// which can be days old: a day rung mid-way with half its food logged then looks like a big deficit and "unlocks"
+// a milestone the real numbers haven't reached. So reveals (and lowering the seen markers) wait for a finished sync.
+// Not connected: this browser's data is the real data, so it's fresh from the start.
+const isConnected=()=>{try{return !!localStorage.getItem('locked-in-20-pass')}catch(e){return false}};
+let dataFresh=!isConnected();
+function checkReveal(){if(!window.milestones||readOnly||!dataFresh)return false;return window.milestones.maybeReveal(fatBurned(deficitBank()),{held:revealHeld()})}
 function renderBank(){
   const b=deficitBank(),left=Math.max(0,b.left),pct=Math.max(0,Math.min(100,b.done/b.goal*100));
   const t=b.today,last=b.days.slice(-7),maxBar=Math.max(b.maint,...last.filter(x=>x.logged).map(x=>Math.abs(x.def)));
@@ -638,9 +646,10 @@ function renderBank(){
     ${last.length?`<div class="bank-days" aria-label="Daily deficit, last ${last.length} days">${last.map(x=>{const d=parse(x.k),h=x.logged?Math.max(4,Math.round(Math.abs(x.def)/maxBar*70)):4;
       return `<div><b>${x.logged?(x.def>=0?'':'+')+fnum(Math.abs(x.def)):'—'}</b><i class="${!x.logged?'none':x.def<0?'neg':''}" style="height:${h}px"></i>${fmt(d,{weekday:'short'})}</div>`}).join('')}</div>`:''}
     ${window.milestones?window.milestones.html(fatBurned(b)):''}`;
-  if(window.milestones)window.milestones.afterRender(fatBurned(b));
+  if(window.milestones)window.milestones.afterRender(fatBurned(b),{fresh:dataFresh});
   // A pound celebrated too early (before today was locked in) is forgotten, so it rings again when it's real.
-  {const lbs=Math.floor(Math.max(0,lockedBank(b).done)/KCAL_PER_LB);let seen=0;try{seen=+localStorage.getItem(LB_SEEN)||0}catch(e){}
+  // Only judged on fresh data: a stale snapshot must not make this device forget a pound it really celebrated.
+  if(dataFresh){const lbs=Math.floor(Math.max(0,lockedBank(b).done)/KCAL_PER_LB);let seen=0;try{seen=+localStorage.getItem(LB_SEEN)||0}catch(e){}
    if(seen>lbs)try{localStorage.setItem(LB_SEEN,String(lbs))}catch(e){}}
 }
 
@@ -696,7 +705,8 @@ document.querySelector('main').addEventListener('click',e=>{
 });
 document.getElementById('prev').addEventListener('click',()=>{cur=iso(addD(parse(cur),-7));render()});
 document.querySelector('.gongs').addEventListener('click',e=>{const g=e.target.closest('.gongb');if(g)logDay(addD(new Date(),-g.dataset.ago))});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){render();checkReveal()}});
+// Coming back to the app: sync.js syncs again, and reveals wait for it (setSyncState) so they use the fresh data.
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(isConnected()&&!readOnly)dataFresh=false;render();checkReveal()}});
 document.getElementById('urgeBtn').addEventListener('click',()=>{location.hash='urge'});   // urge.js opens on #urge   // keeps Today/Yesterday right after midnight
 document.getElementById('next').addEventListener('click',()=>{cur=iso(addD(parse(cur),7));render()});
 document.getElementById('fPrev').addEventListener('click',()=>{foodDay=iso(addD(parse(foodDay),-1));render()});

@@ -2,7 +2,7 @@
    Owns: the milestone ladder, the maths from the deficit bank's days to lb burned and unlock dates, the
    fat-burned block inside the Deficit bank card (stat, progress to the next object, butter counter, trophy
    shelf), and the full-screen reveal with confetti when a new object is reached.
-   Talks to: index.html calls window.milestones.compute(bank, opts), .html(m), .afterRender(m) and
+   Talks to: index.html calls window.milestones.compute(bank, opts), .html(m), .afterRender(m, {fresh}) and
    .maybeReveal(m, {held}). It reads no tracker data itself. lib/mcp.js has a copy of LADDER for Claude;
    keep the two lists the same.
    This is calories-based fat burned (3,500 kcal per lb), not scale weight. */
@@ -65,9 +65,11 @@
   }
 
   // A quiet pulse on the butter line when a new stick has been added since this device last looked.
-  function afterRender(m) {
+  // fresh: false while the page is still showing this browser's saved copy before sync. Lowering SEEN from that
+  // could make the device forget a milestone it really revealed (and reveal it again), so only fresh data lowers it.
+  function afterRender(m, { fresh = true } = {}) {
     const top = m.reached.length ? m.reached[m.reached.length - 1].lb : 0;
-    if ((+store.get(SEEN) || 0) > top) store.set(SEEN, top);
+    if (fresh && (+store.get(SEEN) || 0) > top) store.set(SEEN, top);
     const was = +store.get(BUTTER) || 0;
     if (m.sticks > was && was > 0) { const el = document.getElementById('msButter'); if (el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); } }
     if (m.sticks !== was) store.set(BUTTER, m.sticks);

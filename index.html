@@ -202,7 +202,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
       <div class="gstats" aria-live="polite"><span class="gcount" id="gongCount">🔔 0 days rung</span><span class="gcount" id="streak">🔥 0-day streak</span></div>
       <div class="row"><button class="gongb" data-ago="1">Yesterday</button><button class="gongb" data-ago="0">Today</button></div>
     </div>
-    <div class="gstats rstats" id="runStats" aria-live="polite" hidden><span class="gcount" id="runMiles">🏃 0 mi run</span><span class="gcount" id="runMins">⏱️ 0 min run</span><span class="gcount" id="bikeStat" hidden>🚲 0 Strive</span><span class="gcount" id="exCal" hidden title="Exercise calories across the challenge: runs at 2/3 of the Peloton readout, Strive as shown. For information only: never part of the deficit bank.">💪 0 cal burned</span></div>
+    <div class="gstats rstats" id="runStats" aria-live="polite" hidden><span class="gcount" id="runMiles">🏃 0 mi run</span><span class="gcount" id="runMins">⏱️ 0 min run</span><span class="gcount" id="bikeStat" hidden>🚲 0 Strive</span><span class="gcount" id="exCal" hidden title="Exercise calories across the challenge: runs before Dec 13, 2026 at 2/3 of the Peloton readout (the treadmill sloped down), later runs and Strive as shown. For information only: never part of the deficit bank.">💪 0 cal burned</span></div>
     <button class="urgeb" id="urgeBtn">🌊 Riding an urge? Take 5 minutes</button>
   </div>
   <div class="wallet" id="wallet" aria-label="Token wallet"></div>
@@ -410,17 +410,20 @@ const counted=w=>liftsDone(w)+Math.min(RUNS_NEED,runsDone(w));   // sessions tha
 const runMin=()=>S.runMin||20;
 // Every ticked conditioning session since the first week: runs (minutes + miles) and Rep Strive air bike workouts
 // (r[i].kind==='bike': minutes only). Miles and the 🏃 totals are runs only. r[i].cal is the console's calorie readout
-// for either kind; the garage treadmill slopes down ~2%, so a run's Peloton calories count at RUN_CAL_FACTOR.
-const RUN_CAL_FACTOR=2/3;
-const calCounted=x=>x.cal?(x.kind==='bike'?x.cal:Math.round(x.cal*RUN_CAL_FACTOR)):0;
+// for either kind. Until Dec 13, 2026 the garage treadmill sloped down ~2% and the Peloton overstated, so runs before
+// TREAD_LEVEL_FROM count at RUN_CAL_FACTOR; from that day the treadmill is level and runs count as shown.
+// A run's date is the day its slot was ticked (w.sd[4+i]), or its week's Monday when that wasn't recorded.
+const RUN_CAL_FACTOR=2/3, TREAD_LEVEL_FROM='2026-12-13';
+const runDate=(w,i,k)=>(w.sd||[])[4+i]||k;
+const calCounted=(x,date)=>x.cal?(x.kind==='bike'||(date&&date>=TREAD_LEVEL_FROM)?x.cal:Math.round(x.cal*RUN_CAL_FACTOR)):0;
 const isBike=(w,i)=>((w.r||[])[i]||{}).kind==='bike';
 function runTotals(){const t={runs:0,min:0,mi:0,rcal:0,bikes:0,bmin:0,bcal:0};
   for(const [k,w] of Object.entries(S.weeks))if(k>=S.start)for(let i=0;i<3;i++)if((w.s||[])[4+i]){const x=(w.r||[])[i]||{};
-    if(x.kind==='bike'){t.bikes++;t.bmin+=x.min||0;t.bcal+=x.cal||0}else{t.runs++;t.min+=x.min||0;t.mi+=x.mi||0;t.rcal+=calCounted(x)}}
+    if(x.kind==='bike'){t.bikes++;t.bmin+=x.min||0;t.bcal+=x.cal||0}else{t.runs++;t.min+=x.min||0;t.mi+=x.mi||0;t.rcal+=calCounted(x,runDate(w,i,k))}}
   return t}
 // A conditioning slot as words, for summaries: "Run (25 min, 2.5 mi, 200 cal)", "Strive workout (15 min, 100 cal)".
-// A run shows its counted calories (2/3 of the Peloton readout).
-function condName(w,i){const x=(w.r||[])[i]||{},bits=[x.min?x.min+' min':'',x.kind!=='bike'&&x.mi?miles(x.mi)+' mi':'',x.cal?calCounted(x)+' cal':''].filter(Boolean).join(', ');
+// A run shows its counted calories (2/3 of the Peloton readout before the treadmill was leveled, as shown after).
+function condName(w,i,k){const x=(w.r||[])[i]||{},bits=[x.min?x.min+' min':'',x.kind!=='bike'&&x.mi?miles(x.mi)+' mi':'',x.cal?calCounted(x,runDate(w,i,k))+' cal':''].filter(Boolean).join(', ');
   return (x.kind==='bike'?'Strive workout':'Run')+(bits?` (${bits})`:'')}
 const hm=m=>m<60?`${m} min`:`${Math.floor(m/60)} h ${m%60} min`;
 const miles=x=>String(Math.round(x*100)/100);   // 5.16, 5.2, 5 (two decimals at most, no trailing zeros)
@@ -516,13 +519,13 @@ function render(){
   document.getElementById('runHead').textContent=`Conditioning (a ${runMin()}-min run or a Strive workout)`;
   document.getElementById('runLog').innerHTML=[0,1,2].filter(i=>w.s[4+i]).map(i=>{const x=(w.r||[])[i]||{};
     const b=x.kind==='bike';
-    return `<div class="set"><span class="rl">#${i+1}</span><span class="rkind" role="group" aria-label="Session ${i+1}: run or Strive"><button type="button" class="rk" data-i="${i}" data-k="run" aria-pressed="${!b}">🏃 Run</button><button type="button" class="rk" data-i="${i}" data-k="bike" aria-pressed="${b}">🚲 Strive</button></span><label><input type="number" class="rin" data-i="${i}" data-f="min" min="1" max="600" step="1" inputmode="numeric" value="${x.min??''}" aria-label="Session ${i+1} minutes"> min</label>${b?'':`<label><input type="number" class="rin rmi" data-i="${i}" data-f="mi" min="0" max="100" step="0.01" inputmode="decimal" value="${x.mi??''}" aria-label="Session ${i+1} miles"> mi</label>`}<label><input type="number" class="rin rmi" data-i="${i}" data-f="cal" min="1" max="5000" step="1" inputmode="numeric" value="${x.cal??''}" aria-label="Session ${i+1} calories shown on the ${b?'bike':'Peloton'}" title="${b?'Calories from the bike console':'Calories from the Peloton. Counted at 2/3, since the garage slope makes it overstate.'}"> cal${!b&&x.cal?` <span class="rl">(counts ${calCounted(x)})</span>`:''}</label></div>`}).join('');
+    return `<div class="set"><span class="rl">#${i+1}</span><span class="rkind" role="group" aria-label="Session ${i+1}: run or Strive"><button type="button" class="rk" data-i="${i}" data-k="run" aria-pressed="${!b}">🏃 Run</button><button type="button" class="rk" data-i="${i}" data-k="bike" aria-pressed="${b}">🚲 Strive</button></span><label><input type="number" class="rin" data-i="${i}" data-f="min" min="1" max="600" step="1" inputmode="numeric" value="${x.min??''}" aria-label="Session ${i+1} minutes"> min</label>${b?'':`<label><input type="number" class="rin rmi" data-i="${i}" data-f="mi" min="0" max="100" step="0.01" inputmode="decimal" value="${x.mi??''}" aria-label="Session ${i+1} miles"> mi</label>`}<label><input type="number" class="rin rmi" data-i="${i}" data-f="cal" min="1" max="5000" step="1" inputmode="numeric" value="${x.cal??''}" aria-label="Session ${i+1} calories shown on the ${b?'bike':'Peloton'}" title="${b?'Calories from the bike console':(calCounted(x,runDate(w,i,cur))===x.cal?'Calories from the Peloton (treadmill level, counted as shown).':'Calories from the Peloton. Counted at 2/3: the treadmill sloped down before Dec 13, 2026, so it overstated.')}"> cal${!b&&x.cal?` <span class="rl">(counts ${calCounted(x,runDate(w,i,cur))})</span>`:''}</label></div>`}).join('');
   const rt=runTotals();
   const tot=[rt.runs?`${rt.runs} run${rt.runs>1?'s':''} · ${hm(rt.min)} · ${miles(rt.mi)} mi${rt.rcal?` · ${rt.rcal.toLocaleString()} cal`:''}`:'',rt.bikes?`${rt.bikes} Strive workout${rt.bikes>1?'s':''}${rt.bmin?` · ${hm(rt.bmin)}`:''}${rt.bcal?` · ${rt.bcal.toLocaleString()} cal`:''}`:''].filter(Boolean);
   document.getElementById('runTot').textContent=tot.length?`Challenge so far: ${tot.join(' · ')}`:'';
   // Header pills: total miles and total minutes run across the challenge (same sums as the line above).
   document.getElementById('runStats').hidden=!rt.runs&&!rt.bikes;
-  // 💪 exercise calories (runs counted at 2/3, Strive as shown). Informational: never touches the deficit bank.
+  // 💪 exercise calories (runs before the treadmill was leveled counted at 2/3, everything else as shown). Informational: never touches the deficit bank.
   const exCal=rt.rcal+rt.bcal;document.getElementById('exCal').hidden=!exCal;document.getElementById('exCal').textContent=`💪 ${exCal.toLocaleString()} cal burned`;
   document.getElementById('runMiles').hidden=document.getElementById('runMins').hidden=!rt.runs;
   document.getElementById('bikeStat').hidden=!rt.bikes;document.getElementById('bikeStat').textContent=`🚲 ${rt.bikes} Strive${rt.bcal?` · ${rt.bcal.toLocaleString()} cal`:''}`;
@@ -737,7 +740,7 @@ function dayLines(k,indent){
 // (sessions ticked on that date) and the week so far, meals, the deficit, and fat burned as an object.
 const SESSION_NAMES=['Upper body','Lower body','Full body','Cross-train','Conditioning 1','Conditioning 2','Conditioning 3'];
 // Session j of week w as words: lift names as above; conditioning slots say what they were (condName).
-const sessWord=(w,j)=>j<4?SESSION_NAMES[j]:condName(w,j-4);
+const sessWord=(w,j,k)=>j<4?SESSION_NAMES[j]:condName(w,j-4,k);
 function summaryDay(k){
   const list=dayFoods(k),d=parse(k),b=deficitBank(),mon=iso(monday(d)),w=S.weeks[mon]||{plan:null,s:[],d:[],sd:[]},i=(d.getDay()+6)%7;
   const gong=!!(w.d||[])[i],t=dayTotals(list),out=[];
@@ -745,7 +748,7 @@ function summaryDay(k){
   if(list.length){const left=TARGET-t.cal;
     out.push(`Ate ${fnum(t.cal)} of ${fnum(TARGET)} cal (${left>=0?fnum(left)+' under':fnum(-left)+' over'}) · Protein ${fnum(t.p)} g (goal ${PROTEIN.min}–${PROTEIN.aim}) · Carbs ${fnum(t.c)} g · Fat ${fnum(t.f)} g · Fiber ${fnum(t.fib)} g`)}
   else out.push('Food: nothing logged.');
-  const today=[0,1,2,3,4,5,6].filter(j=>(w.s||[])[j]&&(w.sd||[])[j]===k).map(j=>sessWord(w,j)),done=[0,1,2,3,4,5,6].filter(j=>(w.s||[])[j]).map(j=>sessWord(w,j));
+  const today=[0,1,2,3,4,5,6].filter(j=>(w.s||[])[j]&&(w.sd||[])[j]===k).map(j=>sessWord(w,j,mon)),done=[0,1,2,3,4,5,6].filter(j=>(w.s||[])[j]).map(j=>sessWord(w,j,mon));
   out.push(`Workouts: ${today.length?today.join(', '):'none ticked this day'}`);
   const plan=w.plan==='token'?'Lock-in week':w.plan==='drop'?'Drop cloth week':'Week';
   out.push(`${plan} so far: ${done.length} of 7 sessions${done.length?` (${done.join(', ').toLowerCase()})`:''} · ${(w.d||[]).filter(Boolean).length} of ${w.plan==='token'?S.need:7} days at ${fnum(TARGET)}`);
@@ -758,7 +761,7 @@ function summaryDay(k){
 }
 function summaryWeek(k){
   const mon=monday(parse(k)),w=S.weeks[iso(mon)]||{plan:null,s:[],d:[]},b=deficitBank(),lines=[];
-  const done=[0,1,2,3,4,5,6].filter(i=>(w.s||[])[i]).map(i=>i<4?['upper','lower','full body','cross-train'][i]:condName(w,i-4).replace(/^Run/,'run').replace(/^Strive/,'Strive'));
+  const done=[0,1,2,3,4,5,6].filter(i=>(w.s||[])[i]).map(i=>i<4?['upper','lower','full body','cross-train'][i]:condName(w,i-4,iso(mon)).replace(/^Run/,'run').replace(/^Strive/,'Strive'));
   lines.push(`Week of ${fmt(mon)} – ${fmt(addD(mon,6))}: ${w.plan==='token'?'Lock-in week':w.plan==='drop'?'Drop cloth (planned break week)':'no plan'}${locked(w)?' · LOCKED IN 🎉':''}`);
   lines.push(`Sessions: ${done.length?done.join(', '):'none yet'} (${done.length}/7) · Days at 1,800: ${(w.d||[]).filter(Boolean).length}/7 (need ${S.need})`);
   let logged=0,sum={cal:0,p:0,c:0,f:0,fib:0};

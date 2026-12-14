@@ -777,22 +777,22 @@ function summaryWeek(k){
   else if(w.plan==='token')result=' · In progress';
   lines.push(`Week of ${fmt(mon)} – ${fmt(addD(mon,6))} · ${plan}${result}`);
   lines.push('');
-  // The work
-  const need=w.plan==='token'?` (needed ${S.need})`:'';
-  lines.push(`Days at ${fnum(TARGET)}: ${r.gongs}/7${need}`);
-  lines.push(`Lifts: ${r.lifts.length?r.lifts.join(', '):'none'} (${r.lifts.length}/4)`);
-  lines.push(`Conditioning: ${r.cond.length?r.cond.join(', '):'none'} (${r.cond.length}/3)`);
-  // Food, without item detail
+  // Food first (days at 1,800, averages, daily calories, deficit), then the work
+  lines.push(`Days at ${fnum(TARGET)}: ${r.gongs}/7`);
   if(r.logged){
-    lines.push(`Food: ${r.logged}/${shown} days logged · avg ${fnum(r.avgCal)} cal · avg protein ${fnum(r.avgP)} g (${PROTEIN.min} g+ on ${r.pDays}/${r.logged} days)`);
+    const lg=r.days.filter(x=>x.cal!=null),avg=f=>fnum(lg.reduce((t,x)=>t+(x[f]||0),0)/lg.length);
+    lines.push(`Food: ${r.logged}/${shown} days logged · ${PROTEIN.min} g+ protein on ${r.pDays}/${r.logged} days`);
+    lines.push(`Daily average: ${avg('cal')} cal · Protein ${avg('p')} g · Carbs ${avg('c')} g · Fat ${avg('f')} g · Fiber ${avg('fib')} g`);
     lines.push('Daily: '+r.days.map((x,i)=>past(i)?`${x.name} ${x.cal!=null?fnum(x.cal):'–'}${x.gong?' 🔔':''}`:null).filter(Boolean).join(' · '));
     lines.push(`Deficit this week: ${r.banked>=0?fnum(r.banked):'−'+fnum(-r.banked)} cal${r.banked>0?` (≈ ${(Math.floor(r.banked/350)/10).toFixed(1)} lb of fat)`:''}, vs ${fnum(dset('maint'))} maintenance`);
   } else lines.push('Food: nothing logged this week.');
+  lines.push('');
+  lines.push(`Lifts: ${r.lifts.length?r.lifts.join(', '):'none'} (${r.lifts.length}/4)`);
+  lines.push(`Conditioning: ${r.cond.length?r.cond.join(', '):'none'} (${r.cond.length}/3)`);
   // Highlights and misses, in plain first person
   const hl=[];
   if(r.gongs===7)hl.push('All 7 days at 1,800.');
-  else if(w.plan==='token'&&r.gongs>S.need)hl.push(`${r.gongs} days at 1,800, ${r.gongs-S.need} more than needed.`);
-  if(runsDone(w)===3)hl.push('All 3 conditioning sessions, no grace day used.');
+  if(runsDone(w)===3)hl.push('All 3 conditioning sessions.');
   if(r.best&&dset('maint')-r.best.cal>0)hl.push(`Biggest deficit: ${r.best.name}, ${fnum(dset('maint')-r.best.cal)} under maintenance.`);
   if(r.logged&&r.pDays===r.logged)hl.push(`Hit ${PROTEIN.min} g+ protein every logged day.`);
   if(r.mi)hl.push(`${miles(r.mi)} miles run${r.runs>1&&r.longest?`, longest ${miles(r.longest)} mi`:''}.`);
@@ -954,7 +954,7 @@ function earnedDay(w,mon){
 function weekRecap(k){
   const tm=tokenMap(),n=tm[k],w=S.weeks[k]||{plan:null,s:[],d:[],sd:[],r:[],note:''},mon=parse(k),maint=dset('maint'),tier=n?tierOf(n):null;
   const days=[0,1,2,3,4,5,6].map(i=>{const key=iso(addD(mon,i)),list=dayFoods(key),t=list.length?dayTotals(list):null;
-    return{dow:DOW[i][0],name:DOW[i].slice(0,3),cal:t?t.cal:null,p:t?t.p:null,gong:!!(w.d||[])[i]}});
+    return{dow:DOW[i][0],name:DOW[i].slice(0,3),cal:t?t.cal:null,p:t?t.p:null,c:t?t.c:null,f:t?t.f:null,fib:t?t.fib:null,gong:!!(w.d||[])[i]}});
   const logged=days.filter(x=>x.cal!=null),banked=logged.length?logged.reduce((t,x)=>t+(maint-x.cal),0):null;
   const pDays=logged.filter(x=>x.p>=PROTEIN.min).length,gongs=days.filter(x=>x.gong).length;
   const lifts=LIFTS.filter((_,j)=>(w.s||[])[j]);

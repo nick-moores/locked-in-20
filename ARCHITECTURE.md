@@ -227,7 +227,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | Add a field to food entries | `cleanFood()` in `lib/store.js`, the restore cleanup in `index.html`, `renderFood()`, and `log_food`/`update_food` in `lib/mcp.js` |
 | Change how Claude logs (prefer USDA, estimates, asking about portions) | `INSTRUCTIONS` in `lib/mcp.js` |
 | Add or change one of Claude's tools | the `tool(...)` calls in `lib/mcp.js` |
-| Change the coach summaries | `index.html`: `summaryDay()`, `summaryWeek()`, `dayLines()`, `copyText()` and the `.fcopy` buttons |
+| Change the coach summaries | `index.html`: `summaryDay()` (one day, with every food item), `summaryWeek()` (a recap with no food items: result, days at 1,800, lifts, conditioning, daily calories, averages, the week's deficit, highlights, misses, the week note and the overall bank; built on `weekRecap()`, and leaves out urge sessions), `dayLines()`, `copyText()` and the `.fcopy` buttons |
 | Change the Add food form | `index.html`: the `.fadd` markup in the Food log card, `renderAddForm()`, `previewSaved()`, `addFood()` and their listeners |
 | Change saved meals or history | `lib/mcp.js`: `save_meal`, the `sf.items` branch of `log_food`, `food_history`; `cleanSaved()`/`cleanPart()` in `lib/store.js`; the meal branch of the `#fAddSaved` handler in `index.html` |
 | Change saved foods (fields, name matching, how servings are multiplied) | `lib/mcp.js`: `save_food`, `findSaved()`, the `saved` branch of `log_food`; `cleanSaved()` in `lib/store.js` |

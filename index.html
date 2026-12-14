@@ -764,18 +764,52 @@ function summaryDay(k){
   if(extra.length)out.push('',extra.join(' · '));
   return out.join('\n');
 }
+// Copy week: a recap for the coach, the written version of the token recap. Food item details are left out on
+// purpose (the coach already has them in her app): result, days at 1,800, sessions, daily calories, averages,
+// the week's deficit, highlights, what was missed, and the week note. Urge sessions stay private, so they're left out.
 function summaryWeek(k){
-  const mon=monday(parse(k)),w=S.weeks[iso(mon)]||{plan:null,s:[],d:[]},b=deficitBank(),lines=[];
-  const done=[0,1,2,3,4,5,6].filter(i=>(w.s||[])[i]).map(i=>i<4?['upper','lower','full body','cross-train'][i]:condName(w,i-4,iso(mon)).replace(/^Run/,'run').replace(/^Strive/,'Strive'));
-  lines.push(`Week of ${fmt(mon)} – ${fmt(addD(mon,6))}: ${w.plan==='token'?'Lock-in week':w.plan==='drop'?'Drop cloth (planned break week)':'no plan'}${locked(w)?' · LOCKED IN 🎉':''}`);
-  lines.push(`Sessions: ${done.length?done.join(', '):'none yet'} (${done.length}/7) · Days at 1,800: ${(w.d||[]).filter(Boolean).length}/7 (need ${S.need})`);
-  let logged=0,sum={cal:0,p:0,c:0,f:0,fib:0};
-  for(let i=0;i<7;i++){const d=addD(mon,i),key=iso(d),list=dayFoods(key),head=fmt(d,{weekday:'short',month:'short',day:'numeric'});
-    if(!list.length){lines.push(`${head}: not logged`);continue}
-    const t=dayTotals(list);logged++;for(const x in sum)sum[x]+=t[x];
-    lines.push(`${head}: ${fnum(t.cal)} cal · P ${fnum(t.p)}${(w.d||[])[i]?' · 🔔':''}`,...dayLines(key,'   '));}
-  if(logged)lines.push(`Average on ${logged} logged day${logged>1?'s':''}: ${fnum(sum.cal/logged)} cal · ${macroLine({cal:0,p:sum.p/logged,c:sum.c/logged,f:sum.f/logged,fib:sum.fib/logged})}`);
-  lines.push(`Deficit bank: ${fnum(Math.max(0,b.left))} cal left to burn (≈ ${(Math.max(0,b.left)/KCAL_PER_LB).toFixed(1)} lb, ${Math.max(0,b.done/b.goal*100).toFixed(1)}% done)`);
+  const key=iso(monday(parse(k))),r=weekRecap(key),w=r.w,mon=r.mon,lines=[],today=iso(new Date());
+  const past=i=>iso(addD(mon,i))<=today,shown=[0,1,2,3,4,5,6].filter(past).length||7;
+  const plan=w.plan==='token'?'Lock-in week':w.plan==='drop'?'Drop cloth week (planned break)':'No plan set';
+  let result='';
+  if(r.n)result=` · LOCKED IN 🎉 Token #${r.n} of ${GOAL}${r.earnedOn?`, locked in on ${r.earnedOn}${r.spare?` with ${r.spare} day${r.spare>1?'s':''} to spare`:''}`:''}`;
+  else if(w.plan==='token'&&iso(addD(mon,6))<today)result=' · Not locked in';
+  else if(w.plan==='token')result=' · In progress';
+  lines.push(`Week of ${fmt(mon)} – ${fmt(addD(mon,6))} · ${plan}${result}`);
+  lines.push('');
+  // The work
+  const need=w.plan==='token'?` (needed ${S.need})`:'';
+  lines.push(`Days at ${fnum(TARGET)}: ${r.gongs}/7${need}`);
+  lines.push(`Lifts: ${r.lifts.length?r.lifts.join(', '):'none'} (${r.lifts.length}/4)`);
+  lines.push(`Conditioning: ${r.cond.length?r.cond.join(', '):'none'} (${r.cond.length}/3)`);
+  // Food, without item detail
+  if(r.logged){
+    lines.push(`Food: ${r.logged}/${shown} days logged · avg ${fnum(r.avgCal)} cal · avg protein ${fnum(r.avgP)} g (${PROTEIN.min} g+ on ${r.pDays}/${r.logged} days)`);
+    lines.push('Daily: '+r.days.map((x,i)=>past(i)?`${x.name} ${x.cal!=null?fnum(x.cal):'–'}${x.gong?' 🔔':''}`:null).filter(Boolean).join(' · '));
+    lines.push(`Deficit this week: ${r.banked>=0?fnum(r.banked):'−'+fnum(-r.banked)} cal${r.banked>0?` (≈ ${(Math.floor(r.banked/350)/10).toFixed(1)} lb of fat)`:''}, vs ${fnum(dset('maint'))} maintenance`);
+  } else lines.push('Food: nothing logged this week.');
+  // Highlights and misses, in plain first person
+  const hl=[];
+  if(r.gongs===7)hl.push('All 7 days at 1,800.');
+  else if(w.plan==='token'&&r.gongs>S.need)hl.push(`${r.gongs} days at 1,800, ${r.gongs-S.need} more than needed.`);
+  if(runsDone(w)===3)hl.push('All 3 conditioning sessions, no grace day used.');
+  if(r.best&&dset('maint')-r.best.cal>0)hl.push(`Biggest deficit: ${r.best.name}, ${fnum(dset('maint')-r.best.cal)} under maintenance.`);
+  if(r.logged&&r.pDays===r.logged)hl.push(`Hit ${PROTEIN.min} g+ protein every logged day.`);
+  if(r.mi)hl.push(`${miles(r.mi)} miles run${r.runs>1&&r.longest?`, longest ${miles(r.longest)} mi`:''}.`);
+  if(hl.length)lines.push('','Highlights:',...hl.map(h=>'• '+h));
+  const miss=[];
+  if(w.plan==='token'){const ml=LIFTS.filter((_,j)=>!(w.s||[])[j]);if(ml.length)miss.push(`Lifts not done: ${ml.join(', ')}.`);
+    if(runsDone(w)<RUNS_NEED)miss.push(`Conditioning: ${runsDone(w)} of the ${RUNS_NEED} needed.`);
+    if(r.gongs<S.need)miss.push(`Days at 1,800: ${r.gongs} of the ${S.need} needed.`)}
+  const over=r.days.filter(x=>x.cal!=null&&x.cal>dset('maint'));
+  const done=r.n||iso(addD(mon,6))<today;
+  if(done&&over.length)miss.push(`Over maintenance: ${over.map(x=>`${x.name} (${fnum(x.cal)})`).join(', ')}.`);
+  if(miss.length)lines.push('',done?'Missed:':'Still to go:',...miss.map(h=>'• '+h));
+  if(!done&&over.length)lines.push('',`Over maintenance so far: ${over.map(x=>`${x.name} (${fnum(x.cal)})`).join(', ')}.`);
+  if(r.note)lines.push('',`My note: ${r.note}`);
+  // The big picture
+  const b=lockedBank(deficitBank()),tok=Object.keys(tokenMap()).length;
+  lines.push('',`Overall: ${fnum(Math.max(0,b.done))} of ${fnum(b.goal)} cal banked (≈ ${(Math.max(0,b.done)/KCAL_PER_LB).toFixed(1)} lb of fat) · ${tok} of ${GOAL} tokens`);
   return lines.join('\n');
 }
 async function copyText(text,what){
@@ -918,7 +952,7 @@ function earnedDay(w,mon){
     if(lifts===4&&runs>=RUNS_NEED&&(w.d||[]).slice(0,i+1).filter(Boolean).length>=S.need)return i}
   return -1}
 function weekRecap(k){
-  const tm=tokenMap(),n=tm[k],w=S.weeks[k],mon=parse(k),maint=dset('maint'),tier=tierOf(n);
+  const tm=tokenMap(),n=tm[k],w=S.weeks[k]||{plan:null,s:[],d:[],sd:[],r:[],note:''},mon=parse(k),maint=dset('maint'),tier=n?tierOf(n):null;
   const days=[0,1,2,3,4,5,6].map(i=>{const key=iso(addD(mon,i)),list=dayFoods(key),t=list.length?dayTotals(list):null;
     return{dow:DOW[i][0],name:DOW[i].slice(0,3),cal:t?t.cal:null,p:t?t.p:null,gong:!!(w.d||[])[i]}});
   const logged=days.filter(x=>x.cal!=null),banked=logged.length?logged.reduce((t,x)=>t+(maint-x.cal),0):null;
@@ -938,12 +972,12 @@ function weekRecap(k){
   const mi=runs.reduce((t,x)=>t+(x.mi||0),0),longest=runs.reduce((m,x)=>Math.max(m,x.mi||0),0);
   if(mi)hl.push(`${miles(mi)} miles run${runs.length>1&&longest?`, longest ${miles(longest)} mi`:''}.`);
   if(surfed)hl.push(`Rode out ${surfed} urge${surfed>1?'s':''} without caving.`);
-  const nextTier=TIERS.find(t=>t.from>n);
-  const next=n>=GOAL?`All ${GOAL} weeks. The whole goal.`:`Token ${n} of ${GOAL}.${nextTier?` ${nextTier.from-n} more to ${nextTier.name} ${nextTier.emoji}`:''}`;
+  const nextTier=n?TIERS.find(t=>t.from>n):null;
+  const next=!n?null:n>=GOAL?`All ${GOAL} weeks. The whole goal.`:`Token ${n} of ${GOAL}.${nextTier?` ${nextTier.from-n} more to ${nextTier.name} ${nextTier.emoji}`:''}`;
   return{n,tier,range:`${fmt(mon)} – ${fmt(addD(mon,6))}`,earnedOn:ed>=0?DOW[ed]:null,spare:ed>=0?6-ed:0,days,gongs,need:S.need,
     sessions:(w.s||[]).filter(Boolean).length,lifts,cond,banked,logged:logged.length,
     avgCal:logged.length?logged.reduce((t,x)=>t+x.cal,0)/logged.length:null,
-    avgP:logged.length?logged.reduce((t,x)=>t+(x.p||0),0)/logged.length:null,pDays,surfed,note:(w.note||'').trim(),highlights:hl.slice(0,5),next}}
+    avgP:logged.length?logged.reduce((t,x)=>t+(x.p||0),0)/logged.length:null,pDays,surfed,note:(w.note||'').trim(),highlights:hl.slice(0,5),next,w,mon,best,mi,longest,runs:runs.length,earnedIdx:ed}}
 (()=>{const wal=document.getElementById('wallet');let timer=null,held=null,x0=0,y0=0;
   const stop=()=>{clearTimeout(timer);timer=null;if(held)held.classList.remove('hold');held=null};
   const openFor=k=>{if(window.recap&&tokenMap()[k])window.recap.open(weekRecap(k))};

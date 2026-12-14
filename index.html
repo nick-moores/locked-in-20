@@ -47,6 +47,9 @@ h1{font-stretch:112%;font-weight:800;font-size:clamp(30px,5vw,46px);line-height:
 .tok.plat{border-color:rgba(255,255,255,.85);font-size:clamp(18px,3.4vw,28px)}
 .tok.plat:not(.on){opacity:.75;filter:grayscale(1)}
 .tok.on{border:0}
+/* Press and hold an earned token to open its week recap (recap.js). */
+.wallet{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tok.on[data-k]{cursor:pointer;transition:transform .55s ease-in}.tok.on.hold{transform:scale(.86)}
 .tok.prog{border:0}.tok.prog svg{position:absolute;inset:0;width:100%;height:100%}.tok.prog span{position:relative;font-size:.8em;color:#fff}
 .tok .rb{stroke:rgba(255,255,255,.22)}.tok .rd{stroke:#f0b080}.tok.t2 .rd{stroke:#e2e8ee}.tok.t3 .rd,.tok.plat .rd{stroke:#ffd660}.tok .rs{stroke:#5dcaa5}
 .tok.on.t1{background:radial-gradient(circle at 35% 30%,#f6cfa6 0,#c98451 48%,#8a4f26 100%);color:#4a2410;box-shadow:0 3px 0 #5b2f14,inset 0 0 0 4px rgba(255,255,255,.2)}
@@ -360,6 +363,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
 <script src="milestones.js"></script>
 <script src="urge.js"></script>
 <script src="about.js"></script>
+<script src="recap.js"></script>
 <script>
 /* Owns: the token rules, the data in S, saving to localStorage, and drawing the page.
    Talks to: sync.js (loaded at the bottom) only through the `app` object. This file never calls the server.
@@ -501,10 +505,11 @@ function render(){
     // Each part stays on one line, so a narrow phone wraps between parts, never inside one.
     document.getElementById('sub').innerHTML=[`🔥 ${fnum(cal)} cal banked`,`${(Math.floor(lb.lb*10)/10).toFixed(1)} lb of fat gone`,tokW].map(t=>`<span style="white-space:nowrap">${t}</span>`).join(' · ')}
   else document.getElementById('sub').textContent=`${tokW} earned · about ${n} lb of fat`;
-  const pg=progressNow(n);
+  const pg=progressNow(n),keyOf={};for(const [k,v] of Object.entries(tm))keyOf[v]=k;
   document.getElementById('wallet').innerHTML=Array.from({length:GOAL},(_,i)=>{const t=tierOf(i+1),label=t.cls==='plat'?'🏆':i+1;
     if(pg&&i===n)return `<div class="tok ${t.cls} prog" aria-label="${t.name} token ${i+1}, in progress: ${pg.dd} of ${pg.need} days, ${pg.ss} of ${SESS_NEED} sessions">${ringsSvg(pg)}<span>${label}</span></div>`;
-    return `<div class="tok ${t.cls}${i<n?' on':''}${lastCount!==null&&i>=lastCount&&i<n?' new':''}" aria-label="${t.name} token ${i+1}${i<n?', earned':''}">${label}</div>`}).join('');
+    if(i<n)return `<div class="tok ${t.cls} on${lastCount!==null&&i>=lastCount?' new':''}" data-k="${keyOf[i+1]}" role="button" tabindex="0" aria-label="${t.name} token ${i+1}, earned. Press and hold for the week's recap.">${label}</div>`;
+    return `<div class="tok ${t.cls}" aria-label="${t.name} token ${i+1}">${label}</div>`}).join('');
   // A token that starts a new tier (#1 bronze, #6 silver, #11 gold, #20 platinum) gets its own moment.
   if(lastCount!==null&&n>lastCount){const hit=TIERS.filter(t=>t.from>lastCount&&t.from<=n).pop();if(hit)pendingTier={tier:hit,n}}
   lastCount=n;
@@ -899,6 +904,56 @@ document.getElementById('doRestore').addEventListener('click',()=>{if(readOnly)r
   S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,urges,foods,saved,tally,u:now,
     maint:n(p.maint,10000)||null,goal:n(p.goal,1000000)||null,baseDate:/^\d{4}-\d{2}-\d{2}$/.test(p.baseDate||'')?p.baseDate:null,baseLeft:n(p.baseLeft,1000000),runMin:n(p.runMin,180)||null};
   save();setPending(['*']);app.onChange();document.getElementById('restoreBox').hidden=true;render();msg('Backup restored.')}catch(e){msg('That doesn’t look like a backup from this tracker.')}});
+
+// ---------- Token recaps ----------
+// Press and hold an earned token in the wallet to see that week: days at 1,800, sessions, calories banked,
+// protein, and the highlights. weekRecap() gathers the numbers; recap.js draws the sheet.
+const DOW=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+// The day the week's rule was first met, using the date each session was ticked (sd) and the gong days (d).
+// Returns -1 when a counted session has no recorded date (older data), so we can't say which day it was.
+function earnedDay(w,mon){
+  for(let i=0;i<7;i++){const k=iso(addD(mon,i));let lifts=0,runs=0,unknown=false;
+    for(let j=0;j<7;j++){if(!(w.s||[])[j])continue;const at=(w.sd||[])[j];if(!at){unknown=true;continue}if(at<=k)j<4?lifts++:runs++}
+    if(unknown)return -1;
+    if(lifts===4&&runs>=RUNS_NEED&&(w.d||[]).slice(0,i+1).filter(Boolean).length>=S.need)return i}
+  return -1}
+function weekRecap(k){
+  const tm=tokenMap(),n=tm[k],w=S.weeks[k],mon=parse(k),maint=dset('maint'),tier=tierOf(n);
+  const days=[0,1,2,3,4,5,6].map(i=>{const key=iso(addD(mon,i)),list=dayFoods(key),t=list.length?dayTotals(list):null;
+    return{dow:DOW[i][0],name:DOW[i].slice(0,3),cal:t?t.cal:null,p:t?t.p:null,gong:!!(w.d||[])[i]}});
+  const logged=days.filter(x=>x.cal!=null),banked=logged.length?logged.reduce((t,x)=>t+(maint-x.cal),0):null;
+  const pDays=logged.filter(x=>x.p>=PROTEIN.min).length,gongs=days.filter(x=>x.gong).length;
+  const lifts=LIFTS.filter((_,j)=>(w.s||[])[j]);
+  const cond=[0,1,2].filter(i=>(w.s||[])[4+i]).map(i=>condName(w,i,k));
+  const runs=[0,1,2].filter(i=>(w.s||[])[4+i]&&!isBike(w,i)).map(i=>(w.r||[])[i]||{});
+  const end=addD(mon,7).getTime(),surfed=Object.values(S.urges||{}).filter(u=>u&&u.surfed&&u.t>=mon.getTime()&&u.t<end).length;
+  const ed=earnedDay(w,mon),hl=[];
+  if(gongs===7)hl.push('Perfect week: all 7 days at 1,800.');
+  else if(gongs>S.need)hl.push(`${gongs} days at 1,800, ${gongs-S.need} more than you needed.`);
+  if(runsDone(w)===3)hl.push('All 3 conditioning sessions. You didn’t even need the grace one.');
+  const best=logged.reduce((b,x)=>!b||x.cal<b.cal?x:b,null);
+  if(best&&maint-best.cal>0)hl.push(`Biggest day: ${best.name}, ${fnum(maint-best.cal)} cal under maintenance.`);
+  if(logged.length&&pDays===logged.length)hl.push(`Protein goal hit every day you logged (${PROTEIN.min} g+).`);
+  else if(pDays)hl.push(`Protein goal hit ${pDays} of ${logged.length} days.`);
+  const mi=runs.reduce((t,x)=>t+(x.mi||0),0),longest=runs.reduce((m,x)=>Math.max(m,x.mi||0),0);
+  if(mi)hl.push(`${miles(mi)} miles run${runs.length>1&&longest?`, longest ${miles(longest)} mi`:''}.`);
+  if(surfed)hl.push(`Rode out ${surfed} urge${surfed>1?'s':''} without caving.`);
+  const nextTier=TIERS.find(t=>t.from>n);
+  const next=n>=GOAL?`All ${GOAL} weeks. The whole goal.`:`Token ${n} of ${GOAL}.${nextTier?` ${nextTier.from-n} more to ${nextTier.name} ${nextTier.emoji}`:''}`;
+  return{n,tier,range:`${fmt(mon)} – ${fmt(addD(mon,6))}`,earnedOn:ed>=0?DOW[ed]:null,spare:ed>=0?6-ed:0,days,gongs,need:S.need,
+    sessions:(w.s||[]).filter(Boolean).length,lifts,cond,banked,logged:logged.length,
+    avgCal:logged.length?logged.reduce((t,x)=>t+x.cal,0)/logged.length:null,
+    avgP:logged.length?logged.reduce((t,x)=>t+(x.p||0),0)/logged.length:null,pDays,surfed,note:(w.note||'').trim(),highlights:hl.slice(0,5),next}}
+(()=>{const wal=document.getElementById('wallet');let timer=null,held=null,x0=0,y0=0;
+  const stop=()=>{clearTimeout(timer);timer=null;if(held)held.classList.remove('hold');held=null};
+  const openFor=k=>{if(window.recap&&tokenMap()[k])window.recap.open(weekRecap(k))};
+  wal.addEventListener('pointerdown',e=>{const t=e.target.closest('.tok.on[data-k]');if(!t)return;stop();
+    held=t;x0=e.clientX;y0=e.clientY;t.classList.add('hold');const k=t.dataset.k;timer=setTimeout(()=>{stop();openFor(k)},550)});
+  wal.addEventListener('pointermove',e=>{if(timer&&Math.abs(e.clientX-x0)+Math.abs(e.clientY-y0)>10)stop()});
+  for(const ev of ['pointerup','pointercancel','pointerleave'])wal.addEventListener(ev,stop);
+  wal.addEventListener('contextmenu',e=>{if(e.target.closest('.tok.on'))e.preventDefault()});
+  wal.addEventListener('keydown',e=>{const t=e.target.closest('.tok.on[data-k]');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openFor(t.dataset.k)}});
+})();
 
 // The only door between this file and sync.js. sync.js replaces onChange with its own scheduler.
 // ---------- Private tallies ----------

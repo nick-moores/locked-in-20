@@ -791,6 +791,7 @@ function summaryWeek(k){
   lines.push(`Conditioning: ${r.cond.length?r.cond.join(', '):'none'} (${r.cond.length}/3)`);
   // Highlights and misses, in plain first person
   const hl=[];
+  if(liftsDone(w)===4)hl.push('All 4 programmed lifts done: upper, lower, full body, and cross-train.');
   if(r.gongs===7)hl.push('All 7 days at 1,800.');
   if(runsDone(w)===3)hl.push('All 3 conditioning sessions.');
   if(r.best&&dset('maint')-r.best.cal>0)hl.push(`Biggest deficit: ${r.best.name}, ${fnum(dset('maint')-r.best.cal)} under maintenance.`);
@@ -962,6 +963,7 @@ function weekRecap(k){
   const runs=[0,1,2].filter(i=>(w.s||[])[4+i]&&!isBike(w,i)).map(i=>(w.r||[])[i]||{});
   const end=addD(mon,7).getTime(),surfed=Object.values(S.urges||{}).filter(u=>u&&u.surfed&&u.t>=mon.getTime()&&u.t<end).length;
   const ed=earnedDay(w,mon),hl=[];
+  if(liftsDone(w)===4)hl.push('Every programmed lift done: upper, lower, full body, and cross-train.');
   if(gongs===7)hl.push('Perfect week: all 7 days at 1,800.');
   else if(gongs>S.need)hl.push(`${gongs} days at 1,800, ${gongs-S.need} more than you needed.`);
   if(runsDone(w)===3)hl.push('All 3 conditioning sessions. You didn’t even need the grace one.');

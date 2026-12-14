@@ -95,7 +95,7 @@ textarea{width:100%;min-height:72px;font:16px/1.4 inherit;font-family:inherit;pa
 .log th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
 .log td{padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 .log .n{text-align:right}.log td.n{font-variant-numeric:tabular-nums}
-.log tr{cursor:pointer}.log tr.cur td{background:var(--bg)}.log tr.lk td{color:var(--ok);font-weight:700}
+.log tr{cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.log tr td{transition:background .5s}.log tr.hold td{background:var(--line)}.log tr.cur td{background:var(--bg)}.log tr.lk td{color:var(--ok);font-weight:700}
 .pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700;background:var(--bg);color:var(--mute)}
 .pill.t{background:var(--red);color:var(--chalk)}
 .set{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
@@ -301,7 +301,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
 
   <section class="card" aria-labelledby="logh">
     <h2 id="logh">Week log</h2>
-    <p class="note">Tap a week to open it. Green weeks earned a token.</p>
+    <p class="note">Tap a week to open it. Press and hold for its recap. Green weeks earned a token.</p>
     <div class="scroll"><table class="log"><thead><tr><th>Week of</th><th>Plan</th><th class="n">Sessions</th><th class="n">Days</th><th class="n">Token</th><th class="hide">Notes</th></tr></thead><tbody id="logb"></tbody></table></div>
   </section>
 
@@ -709,7 +709,7 @@ document.querySelector('main').addEventListener('click',e=>{
       if(i>=4){w.r=w.r||[null,null,null];w.r[i-4]=arr[i]?{min:runMin(),mi:null}:null}}
     changed(cur);render();
     if(b.dataset.g==='d'&&arr[i])celebrate(addD(parse(cur),i),cur,false);else showTier();return}
-  const r=e.target.closest('tr[data-k]');if(r){cur=r.dataset.k;render();window.scrollTo({top:0,behavior:'smooth'})}
+  const r=e.target.closest('tr[data-k]');if(r&&Date.now()-heldAt<700)return;if(r){cur=r.dataset.k;render();window.scrollTo({top:0,behavior:'smooth'})}
 });
 document.getElementById('prev').addEventListener('click',()=>{cur=iso(addD(parse(cur),-7));render()});
 document.querySelector('.gongs').addEventListener('click',e=>{const g=e.target.closest('.gongb');if(g)logDay(addD(new Date(),-g.dataset.ago))});
@@ -966,7 +966,7 @@ function weekRecap(k){
   if(liftsDone(w)===4)hl.push('Every programmed lift done: upper, lower, full body, and cross-train.');
   if(gongs===7)hl.push('Perfect week: all 7 days at 1,800.');
   else if(gongs>S.need)hl.push(`${gongs} days at 1,800, ${gongs-S.need} more than you needed.`);
-  if(runsDone(w)===3)hl.push('All 3 conditioning sessions. You didn’t even need the grace one.');
+  if(runsDone(w)===3)hl.push('All 3 conditioning sessions.');
   const best=logged.reduce((b,x)=>!b||x.cal<b.cal?x:b,null);
   if(best&&maint-best.cal>0)hl.push(`Biggest day: ${best.name}, ${fnum(maint-best.cal)} cal under maintenance.`);
   if(logged.length&&pDays===logged.length)hl.push(`Protein goal hit every day you logged (${PROTEIN.min} g+).`);
@@ -976,20 +976,26 @@ function weekRecap(k){
   if(surfed)hl.push(`Rode out ${surfed} urge${surfed>1?'s':''} without caving.`);
   const nextTier=n?TIERS.find(t=>t.from>n):null;
   const next=!n?null:n>=GOAL?`All ${GOAL} weeks. The whole goal.`:`Token ${n} of ${GOAL}.${nextTier?` ${nextTier.from-n} more to ${nextTier.name} ${nextTier.emoji}`:''}`;
-  return{n,tier,range:`${fmt(mon)} – ${fmt(addD(mon,6))}`,earnedOn:ed>=0?DOW[ed]:null,spare:ed>=0?6-ed:0,days,gongs,need:S.need,
+  const today=iso(new Date()),status=iso(addD(mon,6))<today?'past':k<=today?'current':'future';
+  return{plan:w.plan||null,status,n,tier,range:`${fmt(mon)} – ${fmt(addD(mon,6))}`,earnedOn:ed>=0?DOW[ed]:null,spare:ed>=0?6-ed:0,days,gongs,need:S.need,
     sessions:(w.s||[]).filter(Boolean).length,lifts,cond,banked,logged:logged.length,
     avgCal:logged.length?logged.reduce((t,x)=>t+x.cal,0)/logged.length:null,
     avgP:logged.length?logged.reduce((t,x)=>t+(x.p||0),0)/logged.length:null,pDays,surfed,note:(w.note||'').trim(),highlights:hl.slice(0,5),next,w,mon,best,mi,longest,runs:runs.length,earnedIdx:ed}}
-(()=>{const wal=document.getElementById('wallet');let timer=null,held=null,x0=0,y0=0;
+// Press and hold: the wallet's earned tokens and every row of the Week log open the recap for their week.
+// 550 ms hold, cancelled by a 10 px move. heldAt stops the row's normal tap (open the week) firing after a hold.
+let heldAt=0;
+function holdToOpen(box,sel){let timer=null,held=null,x0=0,y0=0;
   const stop=()=>{clearTimeout(timer);timer=null;if(held)held.classList.remove('hold');held=null};
-  const openFor=k=>{if(window.recap&&tokenMap()[k])window.recap.open(weekRecap(k))};
-  wal.addEventListener('pointerdown',e=>{const t=e.target.closest('.tok.on[data-k]');if(!t)return;stop();
-    held=t;x0=e.clientX;y0=e.clientY;t.classList.add('hold');const k=t.dataset.k;timer=setTimeout(()=>{stop();openFor(k)},550)});
-  wal.addEventListener('pointermove',e=>{if(timer&&Math.abs(e.clientX-x0)+Math.abs(e.clientY-y0)>10)stop()});
-  for(const ev of ['pointerup','pointercancel','pointerleave'])wal.addEventListener(ev,stop);
-  wal.addEventListener('contextmenu',e=>{if(e.target.closest('.tok.on'))e.preventDefault()});
-  wal.addEventListener('keydown',e=>{const t=e.target.closest('.tok.on[data-k]');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openFor(t.dataset.k)}});
-})();
+  const openFor=k=>{if(window.recap&&k)window.recap.open(weekRecap(k))};
+  box.addEventListener('pointerdown',e=>{const t=e.target.closest(sel);if(!t)return;stop();
+    held=t;x0=e.clientX;y0=e.clientY;t.classList.add('hold');const k=t.dataset.k;timer=setTimeout(()=>{stop();heldAt=Date.now();openFor(k)},550)});
+  box.addEventListener('pointermove',e=>{if(timer&&Math.abs(e.clientX-x0)+Math.abs(e.clientY-y0)>10)stop()});
+  for(const ev of ['pointerup','pointercancel','pointerleave'])box.addEventListener(ev,stop);
+  box.addEventListener('contextmenu',e=>{if(e.target.closest(sel))e.preventDefault()});
+  box.addEventListener('keydown',e=>{const t=e.target.closest(sel);if(t&&(e.key==='Enter'||e.key===' ')&&box.id==='wallet'){e.preventDefault();openFor(t.dataset.k)}});
+}
+holdToOpen(document.getElementById('wallet'),'.tok.on[data-k]');
+holdToOpen(document.getElementById('logb'),'tr[data-k]');
 
 // The only door between this file and sync.js. sync.js replaces onChange with its own scheduler.
 // ---------- Private tallies ----------

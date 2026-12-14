@@ -169,7 +169,7 @@ header button:focus-visible{outline-color:var(--chalk)}
 .ms-shelf{margin-top:10px}.ms-shelf summary{cursor:pointer;font-weight:700}
 .ms-shelf ul{list-style:none;padding:0;margin:10px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
 .ms-shelf li{border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center;font-size:13px;opacity:.45;filter:grayscale(1)}
-.ms-shelf li.got{opacity:1;filter:none}
+.ms-shelf li.got{opacity:1;filter:none;cursor:pointer;transition:transform .15s}.ms-shelf li.got:active{transform:scale(.94)}
 .ms-shelf .ms-e{display:block;font-size:28px}.ms-shelf b{display:block;font-weight:600}.ms-shelf small{color:var(--mute)}
 .ms-note{margin-top:8px}
 @media (prefers-reduced-motion:reduce){.ms-butter.pop{animation:none}}

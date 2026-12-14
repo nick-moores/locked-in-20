@@ -46,13 +46,15 @@
       sticks: Math.floor(best / KCAL_PER_LB / 0.25), goalLb: bank.goal / KCAL_PER_LB };
   }
 
+  let last = null;   // the latest compute() result drawn by html(), for replaying a trophy's reveal
   function html(m) {
+    last = m;
     const head = m.lb >= m.goalLb
       ? `Goal reached: ${LADDER[LADDER.length - 1].object} plus ${lb1(m.lb - m.goalLb)} lb.`
       : m.current ? `Past ${esc(m.current.object)}.` : 'Your first object is a stick of butter.';
     const shelf = LADDER.map(t => {
       const on = m.unlocked[t.lb];
-      return `<li class="${on ? 'got' : ''}"><span class="ms-e" aria-hidden="true">${t.emoji}</span><b>${esc(t.object)}</b>
+      return `<li class="${on ? 'got' : ''}"${on ? ` data-lb="${t.lb}" role="button" tabindex="0" aria-label="${esc(t.object)}, reached ${day(on)}. Replay the celebration."` : ''}><span class="ms-e" aria-hidden="true">${t.emoji}</span><b>${esc(t.object)}</b>
         <small>${on ? `${t.lb} lb · ${day(on)}` : `${lbUp(Math.max(0.1, t.lb - m.lb))} lb to go`}</small></li>`;
     }).join('');
     return `<div class="ms">
@@ -124,6 +126,18 @@
     el.hidden = false;
     if (navigator.vibrate) navigator.vibrate([60, 40, 60, 40, 160]);
   }
+
+  // Tap (or Enter/Space on) a reached trophy on the shelf to see its reveal again. Replays never touch SEEN.
+  function replay(lb) {
+    const t = LADDER.find(x => x.lb === lb);
+    if (!t || !last || !last.unlocked[lb]) return;
+    const nx = LADDER[LADDER.indexOf(t) + 1];
+    show({ emoji: t.emoji, title: `You burned ${t.object}!`,
+      detail: `${t.lb} lb of fat, about ${t.ml.toLocaleString('en-US')} mL. Reached ${day(last.unlocked[lb])}.${nx ? ` Next on the shelf: ${nx.object} ${nx.emoji}` : ' That’s the goal. 🎉'}` });
+  }
+  const shelfItem = e => e.target.closest && e.target.closest('.ms-shelf li.got[data-lb]');
+  document.addEventListener('click', e => { const li = shelfItem(e); if (li) replay(+li.dataset.lb); });
+  document.addEventListener('keydown', e => { const li = shelfItem(e); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); replay(+li.dataset.lb); } });
 
   // held: true during a Drop cloth week. The reveal waits for the next week that isn't one.
   function maybeReveal(m, { held = false } = {}) {

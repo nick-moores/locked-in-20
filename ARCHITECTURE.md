@@ -87,6 +87,9 @@ Data always lives in the browser's localStorage. When a device is connected with
     "f6e5d4c3b2a1": { name: "Normal egg breakfast", serving: "1 meal",   // a saved MEAL: several items
                       items: [{ name: "3 large eggs, scrambled", cal: 234, p: 18, c: 2, f: 16, fib: null }, …],
                       cal: 349, p: 23, …, deleted: false, u: … }       // totals = sums of the items
+  },
+  rests: {                                           // complete rest days (steps only), keyed by date
+    "2026-12-14": { on: true, note: "tired and sore", u: 1765769700000 }   // on: false = the mark was lifted (kept so it syncs)
   }
 }
 ```
@@ -97,6 +100,7 @@ Data always lives in the browser's localStorage. When a device is connected with
 - Hash `foods`: each field is an entry id, and its value is that entry as JSON, including `u` and `deleted`.
 - Hash `saved`: each field is a saved-food id, and its value is that food's per-serving nutrition as JSON.
 - Hash `tally`: private tallies. Each field is an entry id with `{date, k: "a" | "b", t, deleted, u}`; the field `names` holds the two labels `{a, b, u}`.
+- Hash `rests`: rest days. Each field is a date, and its value is `{on, note, u}`.
 - String `settings`: `{need, start, maint, goal, baseDate, baseLeft, u}`.
 
 **Other localStorage keys:**
@@ -185,12 +189,13 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | `index.html`: `render()` and the event listeners | Everything you see, and every way you can change `S`. |
 | `index.html`: `logDay()` / `celebrate()` | What the gong buttons and day chips log, and what the celebration says. |
 | `recap.js` + `index.html`: `weekRecap()` | The week recap: press and hold an earned token in the wallet, or any row of the Week log, to see that week. `weekRecap()` gathers the numbers, `recap.js` draws the sheet. |
+| `rest.js` | The Rest row in the week card: the brushstroke ring, the three-second hold, and the line under it. |
 | `urge.js` | The urge-surfing flow and its coaching text, the timer, writing `S.urges`, and the Waves surfed card. |
 | `index.html`: `renderFood()` / `dayFoods()` | The Food log card. |
 | `sync.js` | The sync panel, the saved passphrase, and `sync()` → `merge()` / `push()`. The only browser code that talks to the server. |
 | `api/data.js` | The devices' sync endpoint: passphrase and read-only-key checks, then `lib/store.js`. |
 | `lib/store.js` | All Redis access, the shape of every stored item (`clean*`), and newest-edit-wins on write. |
-| `lib/mcp.js` + `api/mcp/[secret].js` | Claude's thirteen tools (food log, saved foods and meals, history, USDA, day/week, gong) and instructions, plus the URL-secret check. |
+| `lib/mcp.js` + `api/mcp/[secret].js` | Claude's fourteen tools (food log, saved foods and meals, history, USDA, day/week, gong, rest days) and instructions, plus the URL-secret check. |
 | `lib/usda.js` | USDA search and detail calls, nutrients per 100 g, portions, `forGrams()`. |
 
 ## 4. Where to Touch What
@@ -210,6 +215,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | Give someone read-only access, or revoke it | Vercel → Settings → Environment Variables → `SYNC_VIEW_PASSPHRASE`: add or change it, or delete it to revoke, then redeploy. What a viewer sees is controlled by the `who === 'viewer'` lines in `api/data.js`. |
 | Change the passphrase | Vercel → project → Settings → Environment Variables → `SYNC_PASSPHRASE`, then redeploy. Each device will ask for the new one. |
 | Move storage somewhere else | `api/data.js`: `redis()` and the GET/POST branches. Keep the same JSON in and out, and nothing else changes. |
+| Change rest days | `rest.js`: the ring (`STROKES`), the hold length (`HOLD`), the wording and the CSS. `index.html`: `trainedOn()` / `isRest()` (a session ticked on that date hides the mark) and `setRest()`; keep the same rule in `lib/mcp.js`. Rest is a record only: no token, grace, streak or bank code reads `S.rests`. It's its own collection, not a week field, because week fields are copied by name in several places and one miss would erase it. |
 | Change the gong sound, animation or overlay look | `gong.js`: `playGong()` for the sound (`base` sets the pitch, `partials` the tone), and `CSS` / `SVG` for the visuals |
 | Change the in-progress token (segmented rings) | `index.html`: `progressNow()` decides when it shows (this week is a Lock-in week, not locked yet), `ringsSvg()` draws it (outer ring = days at 1,800, `S.need` ticks; inner ring = the 6 sessions that count: 4 lifts + 2 runs, via `counted()`), and the `.tok.prog`, `.rb` / `.rd` / `.rs` CSS. |
 | Change the token recap (press and hold an earned token) | `index.html`: `weekRecap()` (the numbers and the "How you crushed it" highlights), `earnedDay()` (the day the rule was first met, from the session tick dates `sd` and the gong days; unknown for older weeks without `sd`), and `holdToOpen()` under "Token recaps", used by the wallet and the Week log (550 ms hold, cancelled by a 10 px move; Enter or Space on a focused token; `heldAt` stops a row's tap from also opening the week). `recap.js`: `heading()` picks the top of the sheet for weeks that aren't tokens (Drop cloth with 5+ days at 1,800 is "Still in the game."). Earned tokens carry `data-k` (their week's Monday) from `render()`. `recap.js`: the sheet's markup, `CSS`, and the rotating headlines in `HEADS`. Read-only: it never changes `S`. |
@@ -238,7 +244,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 
 ## Fragile spots
 
-- **The read-only key hides urge notes and private tallies, not week notes.** If a week note is private, it's visible to anyone with the view passphrase.
+- **The read-only key hides urge notes and private tallies, not week notes or rest-day notes.** If one of those is private, it's still visible to anyone with the view passphrase.
 - **The passphrase is the only lock.** Anyone who has it can read and overwrite your tracker. Wrong guesses are slowed by half a second each, but there's no lockout, so make the passphrase long. It's stored in plain text in each connected browser's localStorage.
 - **Newest edit wins, by each device's clock.** If one device's clock is badly off, its edits can wrongly win or lose. The server compares and then writes in two steps, so two devices saving the same week in the same instant could still overwrite each other. That's fine for one person.
 - **The gong is silent if the iPhone's ring/silent switch is on.** Web Audio follows the switch, and iPhones ignore the vibration request.

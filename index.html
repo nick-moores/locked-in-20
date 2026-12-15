@@ -241,6 +241,9 @@ input#maint,input#goalK,input#baseLeft{width:110px}
     <p class="runtot" id="runTot"></p>
     <h3 id="dayHead">Days on 1,800</h3>
     <div class="chips days" id="days"></div>
+    <h3 id="restHead">Rest</h3>
+    <div class="rsts" id="rests" role="group" aria-labelledby="restHead"></div>
+    <div class="rst-l" id="restLine" aria-live="polite"></div>
     <div class="status" id="status"></div>
     <h3>Notes</h3>
     <textarea id="note" placeholder="Travel, how the workouts felt, anything worth remembering"></textarea>
@@ -364,6 +367,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
 <script src="urge.js"></script>
 <script src="about.js"></script>
 <script src="recap.js"></script>
+<script src="rest.js"></script>
 <script>
 /* Owns: the token rules, the data in S, saving to localStorage, and drawing the page.
    Talks to: sync.js (loaded at the bottom) only through the `app` object. This file never calls the server.
@@ -380,13 +384,14 @@ const fmt=(d,o)=>d.toLocaleDateString('en-US',o||{month:'short',day:'numeric'});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let S;
-function fresh(){const w={};let d=parse('2026-11-30');while(d<parse('2027-01-04')){w[iso(d)]={plan:'drop',s:Array(7).fill(false),d:Array(7).fill(false),note:''};d=addD(d,7)}return{need:6,start:'2026-11-30',weeks:w,urges:{},foods:{},saved:{},tally:{}}}
+function fresh(){const w={};let d=parse('2026-11-30');while(d<parse('2027-01-04')){w[iso(d)]={plan:'drop',s:Array(7).fill(false),d:Array(7).fill(false),note:''};d=addD(d,7)}return{need:6,start:'2026-11-30',weeks:w,urges:{},foods:{},saved:{},tally:{},rests:{}}}
 function load(){try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&p.weeks)return p}}catch(e){}return fresh()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 S=load();
 S.urges=S.urges||{};   // urge-surfing sessions (urge.js); older saves don't have this
 S.foods=S.foods||{};   // food entries, usually logged through Claude (lib/mcp.js); {date,t,name,cal,p,c,f,fib,meal,src,deleted,u}
 S.saved=S.saved||{};   // saved foods (regulars), per serving; managed through Claude
+S.rests=S.rests||{};   // complete rest days (rest.js), keyed by date: {on,note,u}. A record only: no rule reads them
 S.tally=S.tally||{};   // private tallies (+1 entries and their labels); never synced to the coach view or Claude
 const TARGET=1800;     // daily calorie target shown in the food log
 const PROTEIN={min:135,aim:150};   // protein goal: at least 135 g, aiming for 150. Never decides the win; calories do.
@@ -399,9 +404,9 @@ function getPending(){try{return JSON.parse(localStorage.getItem(PENDING))||[]}c
 function setPending(p){try{localStorage.setItem(PENDING,JSON.stringify([...new Set(p)]))}catch(e){}}
 // Call after every edit. k = a week key ('2026-11-30') or 'settings'. u = when it was last edited (ms).
 // Keys: a week ('2026-11-30'), 'settings', or an urge session ('urge:<id>').
-function changed(k){if(k==='settings')S.u=Date.now();else if(k.startsWith('urge:'))S.urges[k.slice(5)].u=Date.now();else if(k.startsWith('food:'))S.foods[k.slice(5)].u=Date.now();else if(k.startsWith('saved:'))S.saved[k.slice(6)].u=Date.now();else if(k.startsWith('tally:'))S.tally[k.slice(6)].u=Date.now();else wk(k).u=Date.now();save();setPending([...getPending(),k]);app.onChange()}
+function changed(k){if(k==='settings')S.u=Date.now();else if(k.startsWith('urge:'))S.urges[k.slice(5)].u=Date.now();else if(k.startsWith('food:'))S.foods[k.slice(5)].u=Date.now();else if(k.startsWith('saved:'))S.saved[k.slice(6)].u=Date.now();else if(k.startsWith('tally:'))S.tally[k.slice(6)].u=Date.now();else if(k.startsWith('rest:'))S.rests[k.slice(5)].u=Date.now();else wk(k).u=Date.now();save();setPending([...getPending(),k]);app.onChange()}
 // True if this device holds anything beyond the starting defaults.
-function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start||Object.keys(S.urges||{}).length||Object.keys(S.foods||{}).length||Object.keys(S.saved||{}).length||Object.keys(S.tally||{}).length)return true;
+function hasUserData(){const f=fresh();if(S.need!==f.need||S.start!==f.start||Object.keys(S.urges||{}).length||Object.keys(S.foods||{}).length||Object.keys(S.saved||{}).length||Object.keys(S.tally||{}).length||Object.keys(S.rests||{}).length)return true;
   return Object.entries(S.weeks).some(([k,w])=>w.note||w.s.some(Boolean)||w.d.some(Boolean)||(w.plan||null)!==((f.weeks[k]||{}).plan||null))}
 
 const wk=k=>S.weeks[k]||(S.weeks[k]={plan:null,s:Array(7).fill(false),d:Array(7).fill(false),note:''});
@@ -538,6 +543,9 @@ function render(){
   document.getElementById('runMins').textContent=`⏱️ ${rt.min.toLocaleString()} min run`;
   document.getElementById('days').innerHTML=DAYN.map((l,i)=>chip(l,w.d[i],i,'d',fmt(addD(d0,i),{day:'numeric'}))).join('');
   document.getElementById('dayHead').textContent=`Days on 1,800 (${days(w)} of 7, need ${S.need})`;
+  if(window.rest)window.rest.draw({readOnly,onSet:setRest,onNote:(k,note)=>setRest(k,true,note),
+    days:[0,1,2,3,4,5,6].map(i=>{const d=addD(d0,i),k=iso(d);return{date:k,name:fmt(d,{weekday:'long'}),label:fmt(d,{weekday:'long',month:'long',day:'numeric'}),
+      rest:isRest(k),note:restNote(k),trained:trainedOn(k).length>0,future:k>iso(new Date())}})});
   const st=document.getElementById('status');
   const s=sess(w), dd=days(w);
   if(locked(w)){st.className='status ok';st.innerHTML=`Locked in. Token #${tm[cur]} earned.<span>One more pound of fat gone.</span>`}
@@ -576,6 +584,17 @@ function render(){
   for(const b of document.querySelectorAll('.gongb')){const d=addD(new Date(),-b.dataset.ago),x=S.weeks[iso(monday(d))],on=!!(x&&x.d[(d.getDay()+6)%7]);
     b.classList.toggle('done',on);b.textContent=`${on?'✓ ':''}${b.dataset.ago==='1'?'Yesterday':'Today'} · ${fmt(d,{weekday:'short'})} ${d.getDate()}`;
     b.setAttribute('aria-label',`${b.dataset.ago==='1'?'Yesterday':'Today'}, ${fmt(d,{weekday:'long',month:'long',day:'numeric'})}: ${on?'logged at 1,800. Ring the gong again':'log a day at 1,800 and ring the gong'}`)}
+}
+
+// Rest days (the row, the gesture and the look live in rest.js). A rest day is a record and nothing more: tokens, grace,
+// the gong, the streak and the bank never look at it. Training wins: a marked day with a session ticked on that date
+// doesn't show as rest, and shows again if the session is un-ticked. Same rule as isRest() in lib/mcp.js.
+const trainedOn=k=>{const w=S.weeks[iso(monday(parse(k)))]||{};return[0,1,2,3,4,5,6].filter(j=>(w.s||[])[j]&&(w.sd||[])[j]===k)};
+const isRest=k=>!!(S.rests[k]&&S.rests[k].on)&&!trainedOn(k).length;
+const restNote=k=>isRest(k)?S.rests[k].note||'':'';
+function setRest(k,on,note){
+  if(readOnly||k>iso(new Date())||(on&&trainedOn(k).length))return;
+  S.rests[k]={on,note:on?String(note??'').slice(0,200):''};changed('rest:'+k);render();
 }
 
 // The gong ritual (sound and overlay live in gong.js). Logging only ever adds a day; un-tick a day chip to remove one.
@@ -754,7 +773,7 @@ function summaryDay(k){
     out.push(`Ate ${fnum(t.cal)} of ${fnum(TARGET)} cal (${left>=0?fnum(left)+' under':fnum(-left)+' over'}) · Protein ${fnum(t.p)} g (goal ${PROTEIN.min}–${PROTEIN.aim}) · Carbs ${fnum(t.c)} g · Fat ${fnum(t.f)} g · Fiber ${fnum(t.fib)} g`)}
   else out.push('Food: nothing logged.');
   const today=[0,1,2,3,4,5,6].filter(j=>(w.s||[])[j]&&(w.sd||[])[j]===k).map(j=>sessWord(w,j,mon)),done=[0,1,2,3,4,5,6].filter(j=>(w.s||[])[j]).map(j=>sessWord(w,j,mon));
-  out.push(`Workouts: ${today.length?today.join(', '):'none ticked this day'}`);
+  out.push(isRest(k)?`Rest day (steps only)${restNote(k)?`: ${restNote(k)}`:''}`:`Workouts: ${today.length?today.join(', '):'none ticked this day'}`);
   const plan=w.plan==='token'?'Lock-in week':w.plan==='drop'?'Drop cloth week':'Week';
   out.push(`${plan} so far: ${done.length} of 7 sessions${done.length?` (${done.join(', ').toLowerCase()})`:''} · ${(w.d||[]).filter(Boolean).length} of ${w.plan==='token'?S.need:7} days at ${fnum(TARGET)}`);
   if(list.length){out.push('',...dayLines(k,''))}
@@ -789,6 +808,8 @@ function summaryWeek(k){
   lines.push('');
   lines.push(`Lifts: ${r.lifts.length?r.lifts.join(', '):'none'} (${r.lifts.length}/4)`);
   lines.push(`Conditioning: ${r.cond.length?r.cond.join(', '):'none'} (${r.cond.length}/3)`);
+  const rested=r.days.filter(x=>x.rest);
+  if(rested.length)lines.push(`Rest: ${rested.map(x=>x.name+(x.restNote?` (${x.restNote})`:'')).join(', ')}`);
   // Highlights and misses, in plain first person
   const hl=[];
   if(liftsDone(w)===4)hl.push('All 4 programmed lifts done: upper, lower, full body, and cross-train.');
@@ -936,7 +957,9 @@ document.getElementById('doRestore').addEventListener('click',()=>{if(readOnly)r
   for(const [id,x] of Object.entries(p.tally||{})){if(!/^[a-z0-9]{4,40}$/.test(id)||!x)continue;
     if(id==='names'){tally.names={a:String(x.a||'').slice(0,24),b:String(x.b||'').slice(0,24),u:now};continue}
     if(/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&(x.k==='a'||x.k==='b'))tally[id]={date:x.date,k:x.k,t:+x.t||0,deleted:!!x.deleted,u:now}}
-  S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,urges,foods,saved,tally,u:now,
+  const rests={};
+  for(const [k,x] of Object.entries(p.rests||{}))if(/^\d{4}-\d{2}-\d{2}$/.test(k)&&x&&typeof x==='object')rests[k]={on:!!x.on,note:x.on?String(x.note||'').trim().slice(0,200):'',u:now};
+  S={need:Math.min(7,Math.max(1,+p.need||6)),start:/^\d{4}-\d{2}-\d{2}$/.test(p.start)?p.start:'2026-11-30',weeks,urges,foods,saved,tally,rests,u:now,
     maint:n(p.maint,10000)||null,goal:n(p.goal,1000000)||null,baseDate:/^\d{4}-\d{2}-\d{2}$/.test(p.baseDate||'')?p.baseDate:null,baseLeft:n(p.baseLeft,1000000),runMin:n(p.runMin,180)||null};
   save();setPending(['*']);app.onChange();document.getElementById('restoreBox').hidden=true;render();msg('Backup restored.')}catch(e){msg('That doesn’t look like a backup from this tracker.')}});
 
@@ -955,7 +978,7 @@ function earnedDay(w,mon){
 function weekRecap(k){
   const tm=tokenMap(),n=tm[k],w=S.weeks[k]||{plan:null,s:[],d:[],sd:[],r:[],note:''},mon=parse(k),maint=dset('maint'),tier=n?tierOf(n):null;
   const days=[0,1,2,3,4,5,6].map(i=>{const key=iso(addD(mon,i)),list=dayFoods(key),t=list.length?dayTotals(list):null;
-    return{dow:DOW[i][0],name:DOW[i].slice(0,3),cal:t?t.cal:null,p:t?t.p:null,c:t?t.c:null,f:t?t.f:null,fib:t?t.fib:null,gong:!!(w.d||[])[i]}});
+    return{dow:DOW[i][0],name:DOW[i].slice(0,3),cal:t?t.cal:null,p:t?t.p:null,c:t?t.c:null,f:t?t.f:null,fib:t?t.fib:null,gong:!!(w.d||[])[i],rest:isRest(key),restNote:restNote(key)}});
   const logged=days.filter(x=>x.cal!=null),banked=logged.length?logged.reduce((t,x)=>t+(maint-x.cal),0):null;
   const pDays=logged.filter(x=>x.p>=PROTEIN.min).length,gongs=days.filter(x=>x.gong).length;
   const lifts=LIFTS.filter((_,j)=>(w.s||[])[j]);
@@ -1033,7 +1056,7 @@ function closeTally(){tallyOpen=false;document.getElementById('tally').hidden=tr
 
 const app={
   getState:()=>S,
-  replaceState(next){S=next;S.urges=S.urges||{};S.foods=S.foods||{};S.saved=S.saved||{};S.tally=S.tally||{};save();render();if(tallyOpen)renderTally()},
+  replaceState(next){S=next;S.urges=S.urges||{};S.foods=S.foods||{};S.saved=S.saved||{};S.tally=S.tally||{};S.rests=S.rests||{};save();render();if(tallyOpen)renderTally()},
   fresh, save, render, changed, hasUserData, getPending, setPending, setReadOnly, isReadOnly:()=>readOnly, setSyncState,
   onChange(){}
 };

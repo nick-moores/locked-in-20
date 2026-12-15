@@ -3,7 +3,7 @@
    Talks to: index.html builds the numbers with weekRecap(k) and calls window.recap.open(data) when an earned
    token in the wallet, or a row of the Week log, is pressed and held. This file reads no tracker data itself and never writes any.
 
-   data: { plan:'token'|'drop'|null, status:'past'|'current'|'future', n (token number, or undefined), tier:{name,emoji,cls}, range, earnedOn, spare, days:[{dow,date,cal,gong,p}], gongs, need,
+   data: { plan:'token'|'drop'|null, status:'past'|'current'|'future', n (token number, or undefined), tier:{name,emoji,cls}, range, earnedOn, spare, days:[{dow,date,cal,gong,rest,p}], gongs, need,
            lifts:[names], cond:[words], banked, lb, avgCal, avgP, pDays, logged, surfed, note, highlights:[...], next } */
 (function () {
   const CSS = `
@@ -97,7 +97,7 @@
       </div>
       <div class="rcpb">
         <div class="rcpg">${stats.map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('')}</div>
-        <div class="rcpd" aria-label="Day by day">${d.days.map(x => `<div class="${x.gong ? 'g' : ''}"><b>${x.dow}</b><i>${x.gong ? '🔔' : '·'}</i>${x.cal != null ? num(x.cal) : '–'}</div>`).join('')}</div>
+        <div class="rcpd" aria-label="Day by day">${d.days.map(x => `<div class="${x.gong ? 'g' : ''}"><b>${x.dow}</b><i>${x.gong ? '🔔' : x.rest ? '' : '·'}${x.rest && window.rest ? window.rest.mark() : ''}</i>${x.cal != null ? num(x.cal) : '–'}</div>`).join('')}</div>
         ${d.highlights.length ? `<div class="rcph3">${d.n || d.gongs >= 5 ? 'How you crushed it' : 'What went well'}</div><ul class="rcpl">${d.highlights.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
         <div class="rcph3">The work</div>
         <div class="rcpw">${d.lifts.length || d.cond.length ? `${esc(d.lifts.join(' · '))}${d.lifts.length && d.cond.length ? '<br>' : ''}${esc(d.cond.join(' · '))}` : 'No sessions ticked.'}</div>

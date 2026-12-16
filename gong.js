@@ -4,7 +4,7 @@
    Talks to: nothing. index.html and urge.js call window.ringGong({ title, detail, quiet }) and don't care how it's done.
    If this file fails to load, logging still works; there's just no ceremony. */
 (function () {
-  let audio = null, onClose = null;   // onClose: called once when the overlay closes (tap or timeout)
+  let audio = null, onClose = null;   // onClose: called once when the overlay closes (tap or Esc; it never closes by itself)
 
   // A gong is a bright mallet thump plus a cluster of inharmonic tones that "bloom" up in pitch and ring out.
   // volume: 1 = full ceremony, lower for late at night.
@@ -83,9 +83,9 @@
     <circle cx="100" cy="116" r="15" fill="#f6cf7f" stroke="rgba(61,38,8,.5)" stroke-width="2"/>
   </g></svg>`;
 
-  let ov = null, timer = null;
+  let ov = null;
   // Hides the overlay, then runs the caller's onClose once (e.g. a milestone reveal waiting behind the gong).
-  function close() { if (!ov || ov.hidden) return; ov.hidden = true; ov.classList.remove('go'); clearTimeout(timer); const f = onClose; onClose = null; if (f) f(); }
+  function close() { if (!ov || ov.hidden) return; ov.hidden = true; ov.classList.remove('go'); const f = onClose; onClose = null; if (f) f(); }
   function overlay() {
     if (ov) return ov;
     const style = document.createElement('style');
@@ -115,8 +115,6 @@
     el.hidden = false;
     void el.offsetWidth;            // restart the animations if the gong is rung again
     el.classList.add('go');
-    clearTimeout(timer);
     onClose = after;
-    timer = setTimeout(close, /^POUND/.test(title) ? 7000 : 5200);
   };
 })();

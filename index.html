@@ -226,12 +226,12 @@ input#maint,input#goalK,input#baseLeft{width:110px}
     <div class="note" id="wkSub" style="text-align:center;margin-top:4px"></div>
     <div class="seg" role="group" aria-label="Plan for this week">
       <button id="pToken" aria-pressed="false" title="Lock-in week: all 4 sessions, 2 of the 3 conditioning sessions (a run or a Strive workout), and enough days at 1,800. Hit all of it and the week locks in: +1 token (≈1 lb of fat).">Lock-in week</button>
-      <button id="pDrop" aria-pressed="false" title="Drop cloth: a planned week for when life gets messy. Eat around maintenance, keep moving, no token on the line, no guilt. Just keep going.">Drop cloth</button>
+      <button id="pDrop" aria-pressed="false" title="Drop cloth: life's getting messy, so cover the floor. Eat around maintenance and protect your progress. No token on the line, no guilt.">Drop cloth</button>
     </div>
     <div class="planhelp"><button class="infob" id="planInfoBtn" aria-expanded="false" aria-controls="planInfo">ⓘ What do these mean?</button></div>
     <div class="planinfo" id="planInfo" hidden>
       <p><strong>Lock-in week:</strong> go for it. All 4 sessions (upper, lower, full body, cross-train), at least 2 of the 3 conditioning sessions, each a run or a Rep Strive air bike workout of any length (one can be missed), and at least <span class="needN">6</span> days at 1,800. Hit all of it and the week locks in: +1 token, about 1 lb of fat. Twenty of those is the goal.</p>
-      <p><strong>Drop cloth:</strong> a planned week for when life gets messy: travel, holidays, being sick. Eat around maintenance, keep moving, no token on the line, no guilt. It protects the floor while life gets messy. Just keep going.</p>
+      <p><strong>Drop cloth:</strong> life's getting messy, so cover the floor. Eat around maintenance and protect your progress. It's a planned week for travel, holidays, or being sick: keep moving, no token on the line, no guilt.</p>
     </div>
     <h3>Lifting and cross-training</h3>
     <div class="chips" id="lifts"></div>
@@ -549,7 +549,7 @@ function render(){
   const st=document.getElementById('status');
   const s=sess(w), dd=days(w);
   if(locked(w)){st.className='status ok';st.innerHTML=`Locked in. Token #${tm[cur]} earned.<span>One more pound of fat gone.</span>`}
-  else if(w.plan==='drop'){st.className='status';st.innerHTML=`Drop cloth week.<span>Eat around maintenance, keep lifting and running, and don't stress.</span>`}
+  else if(w.plan==='drop'){st.className='status';st.innerHTML=`Drop cloth week.<span>Life's getting messy, so cover the floor. Eat around maintenance and protect your progress.</span>`}
   else if(w.plan==='token'){const left=[],l=4-liftsDone(w),rn=Math.max(0,RUNS_NEED-runsDone(w));if(l)left.push(`${l} lift${l>1?'s':''}`);if(rn)left.push(`${rn} conditioning session${rn>1?'s':''}`);if(dd<S.need)left.push(`${S.need-dd} day${S.need-dd>1?'s':''} on target`);st.className='status';st.innerHTML=`Lock-in week in progress.<span>Still to go: ${left.join(' and ')}.</span>`}
   else{st.className='status';st.innerHTML=`No plan yet.<span>Sunday night, pick Lock-in week or Drop cloth.</span>`}
   const note=document.getElementById('note');if(document.activeElement!==note)note.value=w.note||'';

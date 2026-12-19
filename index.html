@@ -199,7 +199,7 @@ input#maint,input#goalK,input#baseLeft{width:110px}
     <h1>20 Locked-In Weeks</h1>
     <a class="aboutl" href="#about">How I built this →</a>
     <div class="big" id="count">0<span style="font-size:.45em;opacity:.8"> / 20</span></div>
-    <div class="gcount" id="questName" style="display:inline-block;margin:6px 0" hidden></div>
+    <div class="gcount" id="questName" style="display:inline-block;margin:6px 0"></div>
     <div class="sub" id="sub">tokens earned</div>
     <div class="syncline" id="syncLine" aria-live="polite"></div>
     <div class="gongs">
@@ -528,7 +528,7 @@ function render(){
   // Headline: calories banked so far (goal − what's left), counted the conservative way: today joins only once its
   // gong is rung (lockedBank), so it always matches the lb figure beside it. Falls back to tokens if milestones.js is missing.
   const tokW=`${n} token${n===1?'':'s'}`;
-  const qn=document.getElementById('questName');qn.hidden=CQ.n===1;qn.textContent=`${CQ.name} · ${P.KINDS[CQ.kind].label}`;
+  const qn=document.getElementById('questName');qn.textContent=[CQ.name,P.kindNote(CQ)].filter(Boolean).join(' · ');
   for(const el of document.querySelectorAll('.tgtN'))el.textContent=fnum(TARGET);
   for(const el of document.querySelectorAll('.cutOnly'))el.hidden=CQ.kind!=='cut';
   for(const el of document.querySelectorAll('.run1Only'))el.hidden=CQ.n!==1;
@@ -692,10 +692,10 @@ let dataFresh=!isConnected();
 function checkReveal(){if(readOnly||!dataFresh)return false;
   if(CQ.kind==='cut'&&window.milestones&&window.milestones.maybeReveal(fatBurned(deficitBank()),{held:revealHeld()}))return true;
   return !!window.lifts&&window.lifts.maybeReveal(P.lifts(S))}
-// A muscle run has no deficit to bank: the card shows what matters there instead.
+// A bulk has no deficit to bank: the card shows what matters there instead.
 function renderBuild(){
   const j=P.journey(S,iso(new Date())).quests.find(q=>q.id===CQ.id),b=deficitBank(),t=b.today,last=b.days.slice(-7);
-  document.getElementById('bankh').textContent='Muscle run';
+  document.getElementById('bankh').textContent='Bulk';
   document.getElementById('bankBody').innerHTML=`<div class="bank-big">${j.prs} <span class="bank-unit">PR${j.prs===1?'':'s'} this run</span></div>
     <div class="bank-sub">${j.logged?`${PROTEIN.min} g+ protein on ${j.pDays} of ${j.logged} days · averaging ${fnum(j.avgCal)} cal (aim ${fnum(TARGET)})`:`Aim for ${fnum(TARGET)} calories and ${PROTEIN.min} g protein a day.`}</div>
     <div class="bank-today">${t?`Today so far: ${fnum(t.p)} g protein`:'Today: nothing logged yet.'}<span>${t?`${fnum(t.eaten)} of ${fnum(TARGET)} calories`:'Log what you eat and it shows up here.'}</span></div>

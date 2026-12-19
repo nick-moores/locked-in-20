@@ -32,7 +32,7 @@
       : `${q.prs} PR${q.prs === 1 ? '' : 's'} · ${q.tokens} token${q.tokens === 1 ? '' : 's'}${q.logged ? ` · averaging ${num(q.avgCal)} cal and ${num(q.avgP)} g protein` : ''}`;
     const pct = q.kind === 'cut' ? q.pct : Math.min(100, q.tokens / 20 * 100);
     return `<li class="${q.status}${q.kind === 'build' ? ' m' : ''}"><div class="jy-h"><strong>${esc(q.name)}</strong><span class="pill">${tag}</span></div>
-      <div class="note">${P.KINDS[q.kind].label}${q.status === 'next' ? '' : ' · ' + when}</div>
+      <div class="note">${[P.kindNote(q), q.status === 'next' ? '' : when].filter(Boolean).join(' · ')}</div>
       ${q.status === 'next' ? '' : `<div class="bank-bar" role="img" aria-label="${Math.round(pct)} percent"><span style="width:${pct}%"></span></div>`}
       <div>${line}</div>
       ${q.n > 1 ? `<button type="button" class="jy-rm" data-id="${q.id}">${sure === q.id ? 'Tap again to remove this run. Your food, weeks, and lifts stay.' : 'Remove this run'}</button>` : ''}</li>`;
@@ -42,7 +42,7 @@
     $('journeyCard').insertAdjacentHTML('beforeend', `<div id="jyBody"></div><div class="jy-new" style="margin-top:16px">
       <button class="btn" type="button" id="jyToggle" aria-expanded="false">Start a new run</button>
       <form class="jy-f" id="jyForm" hidden autocomplete="off">
-        <div class="seg" role="group" aria-label="Kind of run"><button type="button" data-kind="cut">Fat loss</button><button type="button" data-kind="build">Build muscle</button></div>
+        <div class="seg" role="group" aria-label="Kind of run"><button type="button" data-kind="cut">Fat Burn</button><button type="button" data-kind="build">Bulk</button></div>
         <div class="set"><label>Name <input type="text" id="jyName" maxlength="40"></label><label>Starts <input type="date" id="jyStart"></label></div>
         <div class="set"><label id="jyLbL">Fat to lose (lb) <input type="number" id="jyLb" min="1" max="200" step="1"></label><label>Calories a day <input type="number" id="jyCal" min="800" max="10000" step="1"></label></div>
         <div class="set"><label>Maintenance <input type="number" id="jyMaint" min="1000" max="10000" step="1"></label><label>Protein (g) <input type="number" id="jyP" min="1" max="500" step="1"></label></div>
@@ -78,7 +78,7 @@
       <div class="jy-g"><div><b>${j.tokens}</b><span>tokens</span></div><div><b>${j.rung}</b><span>days rung</span></div><div><b>${j.prs}</b><span>lift PRs</span></div>
         <div><b>${j.strength}</b><span>lift and cross-train sessions</span></div><div><b>${j.cardio}</b><span>conditioning sessions</span></div><div><b>${j.miles}</b><span>miles run</span></div></div>
       <ul class="jy-l">${j.quests.slice().reverse().map(item).join('')}</ul>
-      ${j.quests.some(q => q.kind === 'build') ? '<p class="note">Fat burned counts fat loss runs only. Eating more on a muscle run isn’t subtracted, because a calorie log can’t tell muscle from fat.</p>' : ''}`;
+      ${j.quests.some(q => q.kind === 'build') ? '<p class="note">Fat burned counts Fat Burn runs only. Eating more on a bulk isn’t subtracted, because a calorie log can’t tell muscle from fat.</p>' : ''}`;
   }
   window.journey = { draw };
 })();

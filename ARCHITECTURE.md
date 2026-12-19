@@ -101,12 +101,12 @@ Data always lives in the browser's localStorage. When a device is connected with
 
 ```js
   lifts: { "<id>": { date, t, lift: "Flat bench", w: 135, reps: 9, hand: false, base: false, deleted, u } },  // base = a starting best
-  quests: { "<id>": { kind: "cut" | "build", name: "NG+", start: "<a Monday>", target, maint, pmin, goal, need, deleted, u } }
+  quests: { "<id>": { kind: "cut" | "build", name: "Fat Burn NG+", start: "<a Monday>", target, maint, pmin, goal, need, deleted, u } }
 ```
 
 "Quest" is the code's word for a run of the challenge, because "run" already means a jog. Run 1 is the settings string, unchanged. A run lasts until the next one starts, so every date belongs to exactly one, and nothing is copied when a run starts or ends. Removing one gives its days back to the run before it. In `index.html`, `CQ` / `TARGET` / `PROTEIN` are the run in play, and `withQuest(date, fn)` judges an older day or week by its own run's rules.
 
-**PRs are never stored.** `progress.lifts()` works them out from the sets in date order, so fixing or deleting a set fixes the records. Heaviest weight and best estimated max (Epley, up to 12 reps) ring the gong. A rep PR gets a small flash. Baselines and a lift's first set are never PRs. All-time fat burned adds up fat loss runs only.
+**PRs are never stored.** `progress.lifts()` works them out from the sets in date order, so fixing or deleting a set fixes the records. Heaviest weight and best estimated max (Epley, up to 12 reps) ring the gong. A rep PR gets a small flash. Baselines and a lift's first set are never PRs. All-time fat burned adds up Fat Burn runs only.
 
 **On the server (Redis):**
 - Hash `weeks`: each field is a week key, and its value is that week as JSON, including `u`.

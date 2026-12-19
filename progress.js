@@ -24,8 +24,8 @@
   // ---------- Runs ----------
   const DEF = { need: 6, start: '2026-11-30', maint: 2300, goal: 70000, baseDate: '2026-11-27', baseLeft: 69500 };
   const KINDS = {
-    cut: { label: 'Fat loss', target: 1800, pmin: 135, goal: 70000 },
-    build: { label: 'Muscle', target: 2300, pmin: 150, goal: null },
+    cut: { label: 'Fat Burn', target: 1800, pmin: 135, goal: 70000 },
+    build: { label: 'Bulk', target: 2300, pmin: 150, goal: null },
   };
   const cleanQuest = x => {
     if (!(x && typeof x === 'object' && DATE.test(x.start) && KINDS[x.kind])) return null;
@@ -38,7 +38,7 @@
   // Every run, oldest first. A run lasts until the next one starts, so every day belongs to exactly one.
   function quests(D) {
     const st = D.settings === undefined ? D : D.settings || {}, get = k => st[k] ?? DEF[k];
-    const first = { id: 'first', kind: 'cut', name: 'Run 1', start: monday(get('start')), need: get('need'), maint: get('maint'),
+    const first = { id: 'first', kind: 'cut', name: KINDS.cut.label, start: monday(get('start')), need: get('need'), maint: get('maint'),
       goal: get('goal'), baseDate: get('baseDate'), baseLeft: get('baseLeft'), target: KINDS.cut.target, protein: { min: 135, aim: 150 } };
     const seen = {};
     for (const [id, raw] of live(D.quests)) { const x = cleanQuest(raw); if (!x || x.start <= first.start) continue;
@@ -51,9 +51,11 @@
   }
   // The run a date belongs to. Days before the first one belong to the first one.
   const questOn = (D, k) => { const all = quests(D); return all.filter(q => q.start <= k).pop() || all[0]; };
-  // NG+, NG++ … for fat loss runs after the first.
+  // Fat Burn, then Fat Burn NG+, Fat Burn NG++ … and the same for bulks.
   const nextName = (D, kind) => { const n = quests(D).filter(q => q.kind === kind).length;
-    return kind === 'cut' ? 'NG' + '+'.repeat(Math.max(1, n)) : n ? `Bulk ${n + 1}` : 'Bulk'; };
+    return KINDS[kind].label + (n ? ' NG' + '+'.repeat(n) : ''); };
+  // The kind, only when the name doesn't already say it (a run you named yourself).
+  const kindNote = q => fold(q.name).includes(fold(KINDS[q.kind].label)) ? '' : KINDS[q.kind].label;
 
   const foodByDay = D => { const m = {}; for (const [, x] of live(D.foods)) { const t = m[x.date] ||= { cal: 0, p: 0 }; t.cal += x.cal || 0; t.p += x.p || 0; } return m; };
   const rungOn = (D, k) => !!(((D.weeks || {})[monday(k)] || {}).d || [])[dow(k)];
@@ -125,7 +127,7 @@
   const setText = s => `${lb(s.w)}${s.hand ? 's' : ''} × ${s.reps}`;
 
   // ---------- The whole journey ----------
-  // Fat burned adds up fat loss runs only. A muscle run's surplus isn't subtracted, because it isn't all fat and a
+  // Fat burned adds up fat burn runs only. A bulk's surplus isn't subtracted, because it isn't all fat and a
   // calorie log can't tell; the page says so.
   function journey(D, today) {
     const food = foodByDay(D), all = quests(D), recs = lifts(D), sets = recs.flatMap(r => r.sets);
@@ -148,6 +150,6 @@
       rung, strength, cardio, miles: Math.round(miles * 100) / 100, prs: sets.filter(s => s.pr).length, quests: list };
   }
 
-  globalThis.progress = { KCAL_PER_LB, KINDS, CATALOG, add, monday, quests, questOn, nextName, cleanQuest, bank, lockedDone, isLocked, tokens,
+  globalThis.progress = { KCAL_PER_LB, KINDS, CATALOG, add, monday, quests, questOn, nextName, kindNote, cleanQuest, bank, lockedDone, isLocked, tokens,
     lifts, liftName, inCatalog, cleanLift, estMax, setText, journey, fold };
 })();

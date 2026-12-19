@@ -83,7 +83,7 @@
     const stats = [
       banked != null ? [`🔥 ${banked >= 0 ? num(banked) : '−' + num(-banked)}`, `cal banked${d.logged < 7 ? ` (${d.logged} days logged)` : ''}`] : null,
       banked != null && banked > 0 ? [`${(Math.floor(banked / 350) / 10).toFixed(1)} lb`, 'of fat burned'] : null,
-      [`🔔 ${d.gongs}/7`, 'days at 1,800'],
+      [`🔔 ${d.gongs}/7`, `days at ${d.target || '1,800'}`],
       [`💪 ${d.sessions}`, `sessions done`],
       d.avgP != null ? [`${num(d.avgP)} g`, `avg protein · goal hit ${d.pDays}/${d.logged}`] : null,
       d.avgCal != null ? [`${num(d.avgCal)}`, 'avg cal a day'] : null,

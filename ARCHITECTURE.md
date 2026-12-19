@@ -7,6 +7,9 @@
 - `gong.js`: the "ring the gong" celebration when you log a day at 1,800.
 - `urge.js`: the 5-minute urge-surfing tool (`#urge`) and the "Waves surfed" log.
 - `about.js`: the "How I built this" page (`#about`), with a short and a technical version.
+- `progress.js`: the maths shared by the page and Claude: runs, the deficit bank, the token rule, PRs, and all-time totals.
+- `lifts.js`: the Lifts card (records, add a set, PR moments).
+- `journey.js`: the Your journey card (totals since day one, every run, starting a new one).
 - `api/data.js`: the sync endpoint your devices use (passphrase-protected).
 - `api/mcp/[secret].js`: Claude's connector endpoint (MCP), mainly for logging food conversationally.
 - `lib/store.js`: the one place that reads and writes Upstash Redis, shared by both endpoints.
@@ -93,6 +96,17 @@ Data always lives in the browser's localStorage. When a device is connected with
   }
 }
 ```
+
+**Runs and lifts** (both synced collections, like `foods`):
+
+```js
+  lifts: { "<id>": { date, t, lift: "Flat bench", w: 135, reps: 9, hand: false, base: false, deleted, u } },  // base = a starting best
+  quests: { "<id>": { kind: "cut" | "build", name: "NG+", start: "<a Monday>", target, maint, pmin, goal, need, deleted, u } }
+```
+
+"Quest" is the code's word for a run of the challenge, because "run" already means a jog. Run 1 is the settings string, unchanged. A run lasts until the next one starts, so every date belongs to exactly one, and nothing is copied when a run starts or ends. Removing one gives its days back to the run before it. In `index.html`, `CQ` / `TARGET` / `PROTEIN` are the run in play, and `withQuest(date, fn)` judges an older day or week by its own run's rules.
+
+**PRs are never stored.** `progress.lifts()` works them out from the sets in date order, so fixing or deleting a set fixes the records. Heaviest weight and best estimated max (Epley, up to 12 reps) ring the gong. A rep PR gets a small flash. Baselines and a lift's first set are never PRs. All-time fat burned adds up fat loss runs only.
 
 **On the server (Redis):**
 - Hash `weeks`: each field is a week key, and its value is that week as JSON, including `u`.
@@ -195,7 +209,7 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | `sync.js` | The sync panel, the saved passphrase, and `sync()` → `merge()` / `push()`. The only browser code that talks to the server. |
 | `api/data.js` | The devices' sync endpoint: passphrase and read-only-key checks, then `lib/store.js`. |
 | `lib/store.js` | All Redis access, the shape of every stored item (`clean*`), and newest-edit-wins on write. |
-| `lib/mcp.js` + `api/mcp/[secret].js` | Claude's fourteen tools (food log, saved foods and meals, history, USDA, day/week, gong, rest days) and instructions, plus the URL-secret check. |
+| `lib/mcp.js` + `api/mcp/[secret].js` | Claude's nineteen tools (food log, saved foods and meals, history, USDA, day/week, gong, rest days) and instructions, plus the URL-secret check. |
 | `lib/usda.js` | USDA search and detail calls, nutrients per 100 g, portions, `forGrams()`. |
 
 ## 4. Where to Touch What
@@ -216,6 +230,8 @@ Devices pull new entries on their next sync. Devices pull it on their next sync.
 | Change the passphrase | Vercel → project → Settings → Environment Variables → `SYNC_PASSPHRASE`, then redeploy. Each device will ask for the new one. |
 | Move storage somewhere else | `api/data.js`: `redis()` and the GET/POST branches. Keep the same JSON in and out, and nothing else changes. |
 | Change rest days | `rest.js`: the ring (`STROKES`), the hold length (`HOLD`), the wording and the CSS. `index.html`: `trainedOn()` / `isRest()` (a session ticked on that date hides the mark) and `setRest()`; keep the same rule in `lib/mcp.js`. Rest is a record only: no token, grace, streak or bank code reads `S.rests`. It's its own collection, not a week field, because week fields are copied by name in several places and one miss would erase it. |
+| Add a lift, change which show an estimated max, or change what counts as a PR | `progress.js`: `CATALOG`, `ALIAS`, `lifts()` |
+| Change what a new run starts with | `progress.js`: `KINDS`; the form is in `journey.js` |
 | Change the gong sound, animation or overlay look | `gong.js`: `playGong()` for the sound (`base` sets the pitch, `partials` the tone), and `CSS` / `SVG` for the visuals |
 | Change the in-progress token (segmented rings) | `index.html`: `progressNow()` decides when it shows (this week is a Lock-in week, not locked yet), `ringsSvg()` draws it (outer ring = days at 1,800, `S.need` ticks; inner ring = the 6 sessions that count: 4 lifts + 2 runs, via `counted()`), and the `.tok.prog`, `.rb` / `.rd` / `.rs` CSS. |
 | Change the token recap (press and hold an earned token) | `index.html`: `weekRecap()` (the numbers and the "How you crushed it" highlights), `earnedDay()` (the day the rule was first met, from the session tick dates `sd` and the gong days; unknown for older weeks without `sd`), and `holdToOpen()` under "Token recaps", used by the wallet and the Week log (550 ms hold, cancelled by a 10 px move; Enter or Space on a focused token; `heldAt` stops a row's tap from also opening the week). `recap.js`: `heading()` picks the top of the sheet for weeks that aren't tokens (Drop cloth with 5+ days at 1,800 is "Still in the game."). Earned tokens carry `data-k` (their week's Monday) from `render()`. `recap.js`: the sheet's markup, `CSS`, and the rotating headlines in `HEADS`. Read-only: it never changes `S`. |
